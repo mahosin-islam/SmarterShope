@@ -11,7 +11,6 @@ interface ProductPreviewProps {
   values: AddProductFormValues;
   currency: string;
   categoryName?: string;
-  brandName?: string;
 }
 
 export function ProductPreview({
@@ -19,7 +18,6 @@ export function ProductPreview({
   values,
   currency,
   categoryName,
-  brandName,
 }: ProductPreviewProps) {
   const coverIndex = values.images.findIndex((image) => image.isThumbnail);
   const [selectedImage, setSelectedImage] = useState(() => Math.max(0, coverIndex));
@@ -146,11 +144,16 @@ export function ProductPreview({
                   Featured
                 </span>
               )}
+              {values.isBestSeller && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700">
+                  ★ Best Seller
+                </span>
+              )}
             </div>
 
-            {(brandName || categoryName) && (
+            {categoryName && (
               <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-neutral-400">
-                {[brandName, categoryName].filter(Boolean).join(' · ')}
+                {categoryName}
               </p>
             )}
 

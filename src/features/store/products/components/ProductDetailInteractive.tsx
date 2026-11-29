@@ -144,7 +144,7 @@ export const ProductDetailInteractive: React.FC<ProductDetailInteractiveProps> =
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start ">
       {/* Left: Product Images Gallery */}
       <div className="lg:col-span-6 flex flex-col-reverse sm:flex-row gap-3.5">
         {/* Thumbnails (desktop left / mobile bottom) */}

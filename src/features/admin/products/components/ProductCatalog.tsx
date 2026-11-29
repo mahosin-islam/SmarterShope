@@ -26,6 +26,7 @@ import { getAccessToken } from '@/features/auth/services/auth.service';
 export function ProductCatalog() {
   const router = useRouter();
   const [products, setProducts] = useState<ProductListItem[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [stats, setStats] = useState<ProductStatsType>({
     total: 0,
     active: 0,
@@ -71,6 +72,7 @@ export function ProductCatalog() {
         setProducts(data.products);
         setPage(data.meta.page);
         setLimit(data.meta.limit);
+        setTotalCount(data.meta.total);
       })
       .catch(() => {
         setError('Failed to load products. Please try again.');
@@ -109,6 +111,7 @@ export function ProductCatalog() {
           setProducts(data.products);
           setPage(data.meta.page);
           setLimit(data.meta.limit);
+          setTotalCount(data.meta.total);
           setLoading(false);
         }
       })
@@ -147,11 +150,9 @@ export function ProductCatalog() {
 
   const handleFiltersChange = (filters: {
     categoryId: string;
-    brandId: string;
     status: string;
   }) => {
     setCategoryId(filters.categoryId);
-    setBrandId(filters.brandId);
     setStatus(filters.status as ProductStatusFilter);
     setPage(1);
     setSelectedIds(new Set());
@@ -160,7 +161,6 @@ export function ProductCatalog() {
   const handleResetFilters = () => {
     setSearch('');
     setCategoryId('');
-    setBrandId('');
     setStatus('all');
     setPage(1);
     setSelectedIds(new Set());
@@ -435,7 +435,7 @@ export function ProductCatalog() {
       />
 
       <ProductFilters
-        filters={{ categoryId, brandId, status }}
+        filters={{ categoryId, status }}
         onFiltersChange={handleFiltersChange}
         hasActiveFilters={hasActiveFilters}
         onReset={handleResetFilters}
@@ -463,7 +463,7 @@ export function ProductCatalog() {
             onSelect={handleSelect}
             onSelectAll={handleSelectAll}
             onEdit={(id) => {
-              router.push(`/admin/products/add?id=${id}`);
+              router.push(`/admin/products/${id}/edit`);
             }}
             onToggleStatus={handleToggleStatus}
             onDelete={handleDelete}
@@ -476,7 +476,7 @@ export function ProductCatalog() {
             onSelect={handleSelect}
             onSelectAll={handleSelectAll}
             onEdit={(id) => {
-              router.push(`/admin/products/add?id=${id}`);
+              router.push(`/admin/products/${id}/edit`);
             }}
             onView={(id) => {
               router.push(`/admin/products/${id}`);
@@ -492,8 +492,8 @@ export function ProductCatalog() {
         <ProductPagination
           page={page}
           limit={limit}
-          total={stats.total}
-          totalPages={Math.ceil(stats.total / limit)}
+          total={stats.total || totalCount || products.length}
+          totalPages={Math.ceil((stats.total || totalCount || products.length) / limit) || 1}
           onPageChange={handlePageChange}
           onLimitChange={handleLimitChange}
           disabled={loading}

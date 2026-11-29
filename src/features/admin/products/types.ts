@@ -26,6 +26,7 @@ export interface ProductImagePayload {
 }
 
 export interface ProductVariantPayload {
+  id?: string;
   title: string;
   sku: string;
   barcode?: string;
@@ -60,9 +61,9 @@ export interface CreateProductPayload {
   lowStockThreshold: number;
   hasVariants: boolean;
   isFeatured: boolean;
+  isBestSeller?: boolean;
   isActive: boolean;
   categoryId: string;
-  brandId?: string;
   seo?: ProductSeoPayload;
   images: ProductImagePayload[];
   variants: ProductVariantPayload[];
@@ -74,9 +75,10 @@ export interface CreatedProduct {
   slug: string;
   sku: string;
   isActive: boolean;
+  isFeatured?: boolean;
+  isBestSeller?: boolean;
   isArchived: boolean;
   category: { id: string; name: string } | null;
-  brand: { id: string; name: string } | null;
   images: Array<{ id: string; url: string; isThumbnail: boolean }>;
   variants: Array<{ id: string; sku: string }>;
   createdAt: string;

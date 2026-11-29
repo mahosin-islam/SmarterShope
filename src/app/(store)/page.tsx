@@ -4,7 +4,8 @@ import { Navbar } from '@/components/shared/Navbar';
 import { HeroSection } from '@/features/store/home/components/HeroSection';
 import { TickerStrip } from '@/features/store/home/components/TickerStrip';
 import { CuratedArchives, CuratedArchivesSkeleton } from '@/features/store/home/components/CuratedArchives';
-import { FeaturedCollection, FeaturedCollectionSkeleton } from '@/features/store/home/components/FeaturedCollection';
+import { BestSellers, BestSellersSkeleton } from '@/features/store/home/components/BestSellers';
+import { ForYouProducts, ForYouProductsSkeleton } from '@/features/store/home/components/ForYouProducts';
 import { EditorialBanner } from '@/features/store/home/components/EditorialBanner';
 import { EditorialQuote } from '@/features/store/home/components/EditorialQuote';
 import { BrandManifesto } from '@/features/store/home/components/BrandManifesto';
@@ -14,28 +15,32 @@ import { MobileBottomNav } from '@/components/shared/MobileBottomNav';
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="">
       {/* 1. Top Announcement Ribbon */}
       <AnnouncementBar />
 
       {/* 2. Primary Navigation Header with Search */}
       <Navbar />
 
-      <main className="flex-1">
+      <main className="">
         {/* 3. Hero Section */}
         <HeroSection />
 
-        {/* 4. Editorial Ticker Strip */}
-        <TickerStrip />
+    
 
-        {/* 5. Curated Archives Categories */}
+        {/* 5. Featured Categories Section */}
         <Suspense fallback={<CuratedArchivesSkeleton />}>
           <CuratedArchives />
         </Suspense>
 
-        {/* 6. Featured Collection */}
-        <Suspense fallback={<FeaturedCollectionSkeleton />}>
-          <FeaturedCollection />
+        {/* 6. Best Sellers Section (3-Column Grid) */}
+        <Suspense fallback={<BestSellersSkeleton />}>
+          <BestSellers />
+        </Suspense>
+
+        {/* 7. For You Section (All active products showcase) */}
+        <Suspense fallback={<ForYouProductsSkeleton />}>
+          <ForYouProducts />
         </Suspense>
 
         {/* 7. Mid-Page Editorial Feature & Value Props */}

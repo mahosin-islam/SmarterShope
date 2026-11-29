@@ -1,7 +1,7 @@
 // Auth types — MODORA E-Commerce
 // Session is managed via HTTP-only cookies set by the backend.
 
-export type UserRole = 'CUSTOMER' | 'STAFF' | 'ADMIN';
+export type UserRole = 'CUSTOMER' | 'ADMIN';
 
 export interface AuthUser {
   id: string;

@@ -3,22 +3,17 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Heart, Star, Eye, Check } from 'lucide-react';
+import { Heart, Check, ShoppingBag } from 'lucide-react';
 import { StoreProduct } from '@/types/store';
 import { useAuth } from '@/features/auth/contexts/authContext';
 import { useAuthModal } from '@/features/auth/contexts/authModal.context';
 
 interface ProductCardProps {
   product: StoreProduct;
-  onQuickView?: (product: StoreProduct) => void;
   onAddToCart?: (product: StoreProduct) => void;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({
-  product,
-  onQuickView,
-  onAddToCart,
-}) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart }) => {
   const { user } = useAuth();
   const { openAuthModal } = useAuthModal();
   const [isWishlisted, setIsWishlisted] = useState(false);
@@ -41,7 +36,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     e.preventDefault();
     e.stopPropagation();
 
-    // Must be logged in to wishlist
     if (!user) {
       openAuthModal('login');
       return;
@@ -70,7 +64,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     e.preventDefault();
     e.stopPropagation();
 
-    // Must be logged in to add to cart
     if (!user) {
       openAuthModal('login');
       return;
@@ -89,7 +82,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       } else {
         cartItems.push({
           productId: product.id,
-          variantTitle: 'M',
+          variantTitle: 'Standard',
           title: product.title,
           price: product.basePrice,
           imageUrl: product.imageUrl,
@@ -109,41 +102,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     }
   };
 
-  const getBadgeClasses = (variant: 'discount' | 'restocked' | 'new') => {
-    switch (variant) {
-      case 'discount':
-        return 'bg-[#ff4600] text-white';
-      case 'restocked':
-        return 'bg-[#8b1528] text-white';
-      case 'new':
-        return 'bg-[#ff4600] text-white';
-      default:
-        return 'bg-neutral-900 text-white';
-    }
-  };
-
   return (
-    <div className="group relative flex flex-col bg-white border border-[#e8e6e3] rounded-xl overflow-hidden hover:shadow-md transition-all duration-300">
-      {/* Product Image Frame */}
-      <div className="relative aspect-[4/5] w-full bg-neutral-100 overflow-hidden">
-        <Link href={`/products/${product.slug}`} className="relative block w-full h-full">
-          <Image
-            src={product.imageUrl}
-            alt={product.title}
-            fill
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-            className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
-          />
-        </Link>
+    <div className="group relative flex flex-col bg-white border border-[#e8e6e3] rounded-2xl overflow-hidden hover:shadow-lg transition-all duration-300">
+      {/* Product Image Frame (Compact Square / 1:1 Aspect Ratio) */}
+      <Link
+        href={`/products/${product.slug}`}
+        className="relative aspect-square w-full bg-neutral-50 overflow-hidden block"
+      >
+        <Image
+          src={product.imageUrl}
+          alt={product.title}
+          fill
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+          className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
+        />
 
         {/* Top Left Badge */}
         {product.badge && (
           <div className="absolute top-2.5 left-2.5 z-10">
-            <span
-              className={`text-[9px] sm:text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-sm shadow-xs ${getBadgeClasses(
-                product.badge.variant
-              )}`}
-            >
+            <span className="text-[9px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-md shadow-2xs bg-[#ff4600] text-white">
               {product.badge.text}
             </span>
           </div>
@@ -153,87 +130,62 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <button
           type="button"
           onClick={handleWishlistClick}
-          className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center text-neutral-700 hover:text-[#ff4600] hover:bg-white shadow-xs transition-colors"
+          className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center text-neutral-600 hover:text-[#ff4600] hover:bg-white shadow-xs transition-colors focus:outline-none"
           aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
         >
           <Heart
-            className={`w-4 h-4 transition-colors ${
+            className={`w-3.5 h-3.5 transition-colors ${
               isWishlisted ? 'fill-[#ff4600] text-[#ff4600]' : 'stroke-[1.8]'
             }`}
           />
         </button>
+      </Link>
 
-        {/* Color Options Swatch Tag if any */}
-        {product.colorOptionsCount && (
-          <div className="absolute bottom-2 left-2 z-10 bg-white/90 backdrop-blur-xs text-[9px] font-medium text-neutral-700 px-1.5 py-0.5 rounded">
-            {product.colorOptionsCount} Colors
+      {/* Card Details (Compact, Clean & Clickable to Details Page) */}
+      <div className="p-3 sm:p-3.5 flex flex-col flex-1 justify-between">
+        <Link href={`/products/${product.slug}`} className="block mb-2 group-hover:text-[#ff4600]">
+          <h3
+            className="font-semibold text-xs sm:text-sm text-neutral-900 group-hover:text-[#ff4600] transition-colors truncate"
+            title={product.title}
+          >
+            {product.title}
+          </h3>
+
+          {/* Price */}
+          <div className="flex items-baseline gap-1.5 mt-1">
+            <span className="text-xs sm:text-sm font-bold text-[#ff4600]">
+              ৳{product.basePrice.toFixed(0)}
+            </span>
+            {product.comparePrice && (
+              <span className="text-[11px] text-neutral-400 line-through">
+                ৳{product.comparePrice.toFixed(0)}
+              </span>
+            )}
           </div>
-        )}
-      </div>
-
-      {/* Card Details */}
-      <div className="p-3 sm:p-4 flex flex-col flex-1">
-        {/* Category Pill */}
-        <span className="text-[10px] font-bold tracking-widest uppercase text-neutral-400 mb-1">
-          {product.category.name}
-        </span>
-
-        {/* Product Title */}
-        <Link
-          href={`/products/${product.slug}`}
-          className="font-medium text-xs sm:text-sm text-neutral-900 group-hover:text-[#ff4600] transition-colors line-clamp-1 mb-1.5"
-          title={product.title}
-        >
-          {product.title}
         </Link>
 
-        {/* Rating and Reviews */}
-        <div className="flex items-center space-x-1 text-[11px] text-neutral-500 mb-2">
-          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-          <span className="font-semibold text-neutral-700">{product.rating.toFixed(1)}</span>
-          <span className="text-neutral-400">({product.reviewCount})</span>
-        </div>
-
-        {/* Price Row in BDT (৳) */}
-        <div className="flex items-baseline space-x-2 mb-3.5 mt-auto">
-          <span className="text-sm sm:text-base font-bold text-[#ff4600]">
-            ৳{product.basePrice.toFixed(0)}
-          </span>
-          {product.comparePrice && (
-            <span className="text-xs text-neutral-400 line-through">
-              ৳{product.comparePrice.toFixed(0)}
-            </span>
+        {/* Single Full-Width Action Button: ADD TO BAG (No eye icon) */}
+        <button
+          type="button"
+          onClick={handleAddToCart}
+          className={`w-full font-bold text-[10px] sm:text-xs tracking-wider uppercase py-2 px-3 rounded-xl text-center transition-all shadow-2xs flex items-center justify-center gap-1.5 ${
+            addedSuccess
+              ? 'bg-emerald-600 text-white'
+              : 'bg-[#ff4600] hover:bg-[#e03e00] text-white'
+          }`}
+        >
+          {addedSuccess ? (
+            <>
+              <Check className="w-3.5 h-3.5 stroke-[3]" />
+              <span>Added to Bag</span>
+            </>
+          ) : (
+            <>
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Add to Bag</span>
+            </>
           )}
-        </div>
-
-        {/* Action Buttons: Add to Bag + Quick View */}
-        <div className="flex items-center space-x-2 pt-1 border-t border-[#f0eeed]">
-          <button
-            type="button"
-            onClick={handleAddToCart}
-            className={`flex-1 font-bold text-[10px] sm:text-xs tracking-wider uppercase py-2.5 px-3 rounded text-center transition-all shadow-xs flex items-center justify-center space-x-1 ${
-              addedSuccess
-                ? 'bg-green-600 text-white'
-                : 'bg-[#ff4600] hover:bg-[#e03e00] text-white'
-            }`}
-          >
-            {addedSuccess ? (
-              <>
-                <Check className="w-3.5 h-3.5 stroke-[3]" />
-                <span>ADDED</span>
-              </>
-            ) : (
-              <span>ADD TO BAG</span>
-            )}
-          </button>
-          <Link
-            href={`/products/${product.slug}`}
-            className="p-2 border border-[#e8e6e3] rounded text-neutral-600 hover:text-black hover:border-neutral-400 transition-colors"
-            aria-label={`View ${product.title}`}
-          >
-            <Eye className="w-4 h-4 stroke-[1.8]" />
-          </Link>
-        </div>
+        </button>
       </div>
     </div>
   );

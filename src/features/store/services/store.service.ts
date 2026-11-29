@@ -124,17 +124,24 @@ async function apiFetch<T>(path: string): Promise<T | null> {
 export const storeService = {
   /** Fetch categories. Returns empty array if DB has none. */
   async getCategories(): Promise<CategoryItem[]> {
-    const raw = await apiFetch<BackendCategory[]>('/categories');
-    if (!raw || raw.length === 0) return [];
-    return raw.map((c) => ({
-      id: c.id,
-      name: c.name,
-      slug: c.slug,
-      imageUrl:
-        c.imageUrl ||
-        'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?q=80&w=600&auto=format&fit=crop',
-      itemCount: c._count?.products,
-    }));
+    try {
+      const res = await fetch(`${API_URL}/categories`, { next: { revalidate: 10 } });
+      if (!res.ok) return [];
+      const json = await res.json();
+      const raw: BackendCategory[] = Array.isArray(json.data) ? json.data : [];
+      if (!raw || raw.length === 0) return [];
+      return raw.map((c) => ({
+        id: c.id,
+        name: c.name,
+        slug: c.slug,
+        imageUrl:
+          c.imageUrl ||
+          'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?q=80&w=600&auto=format&fit=crop',
+        itemCount: c._count?.products,
+      }));
+    } catch {
+      return [];
+    }
   },
 
   /** Fetch single category by slug. Returns null if not found. */

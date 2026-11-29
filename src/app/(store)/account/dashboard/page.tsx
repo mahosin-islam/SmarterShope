@@ -45,7 +45,7 @@ export default function AccountDashboardPage() {
     const fetchDashboardData = async () => {
       try {
         setLoadingOrders(true);
-        const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
+        const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
         const token = getAccessToken();
         const res = await fetch(`${API_URL}/orders?limit=3`, {
           credentials: 'include',
@@ -63,34 +63,12 @@ export default function AccountDashboardPage() {
           }
         }
 
-        // Merge local storage orders if present
-        try {
-          const localRaw = localStorage.getItem('modora_customer_orders');
-          if (localRaw) {
-            const localList: RecentOrder[] = JSON.parse(localRaw);
-            for (const item of localList) {
-              if (!list.some((o) => o.orderNumber === item.orderNumber || o.id === item.id)) {
-                list.unshift(item);
-              }
-            }
-          }
-        } catch {
-          //
-        }
-
         if (isMounted) {
           setOrders(list.slice(0, 3));
         }
       } catch {
-        // Fallback
-        try {
-          const localRaw = localStorage.getItem('modora_customer_orders');
-          if (localRaw && isMounted) {
-            const localList: RecentOrder[] = JSON.parse(localRaw);
-            setOrders(localList.slice(0, 3));
-          }
-        } catch {
-          //
+        if (isMounted) {
+          setOrders([]);
         }
       } finally {
         if (isMounted) setLoadingOrders(false);

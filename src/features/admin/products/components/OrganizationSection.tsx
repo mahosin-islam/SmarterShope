@@ -5,13 +5,12 @@ import Link from 'next/link';
 import { Controller, useFormContext } from 'react-hook-form';
 import { FolderTree } from 'lucide-react';
 import type { AddProductFormValues } from '../schema';
-import type { BrandOption, CategoryOption } from '../types';
+import type { CategoryOption } from '../types';
 import { Field, SectionCard } from './ui';
 import { SearchableSelect } from './SearchableSelect';
 
 interface OrganizationSectionProps {
   categories: CategoryOption[];
-  brands: BrandOption[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -19,7 +18,6 @@ interface OrganizationSectionProps {
 
 export function OrganizationSection({
   categories,
-  brands,
   loading,
   error,
   onRetry,
@@ -33,12 +31,6 @@ export function OrganizationSection({
     value: category.id,
     label: category.parent ? `${category.parent.name} → ${category.name}` : category.name,
     meta: category.slug,
-  }));
-
-  const brandOptions = brands.map((brand) => ({
-    value: brand.id,
-    label: brand.name,
-    meta: brand.slug,
   }));
 
   return (
@@ -90,49 +82,6 @@ export function OrganizationSection({
                   <span>
                     No active categories found.{' '}
                     <Link href="/admin/categories" className="font-semibold text-[#ff4600] hover:underline">
-                      Create one first
-                    </Link>
-                    .
-                  </span>
-                }
-              />
-            </Field>
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="brandId"
-          render={({ field }) => (
-            <Field
-              label="Brand"
-              htmlFor="brandId"
-              error={errors.brandId?.message}
-              hint={
-                <>
-                  Optional. No brand? Leave empty.{' '}
-                  <Link href="/admin/brands" className="font-semibold text-[#ff4600] hover:underline">
-                    Manage brands
-                  </Link>
-                </>
-              }
-            >
-              <SearchableSelect
-                id="brandId"
-                options={brandOptions}
-                value={field.value || undefined}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                placeholder={loading ? 'Loading brands...' : 'Select a brand'}
-                searchPlaceholder="Search brands..."
-                loading={loading}
-                allowClear
-                invalid={Boolean(errors.brandId)}
-                ariaDescribedBy={errors.brandId ? 'brandId-error' : undefined}
-                emptyMessage={
-                  <span>
-                    No active brands found.{' '}
-                    <Link href="/admin/brands" className="font-semibold text-[#ff4600] hover:underline">
                       Create one first
                     </Link>
                     .

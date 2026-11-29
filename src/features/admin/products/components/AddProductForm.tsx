@@ -4,25 +4,24 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useForm, useWatch, type Path } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PackagePlus, X } from 'lucide-react';
+import { Loader2, PackagePlus, X } from 'lucide-react';
 import { addProductSchema, createEmptyProductValues, type AddProductFormValues } from '../schema';
-import type { ApiFieldError, BrandOption, CategoryOption, StoreSettings } from '../types';
+import type { ApiFieldError, CategoryOption, StoreSettings } from '../types';
 import { adminProductService, AdminProductApiError } from '../services/admin-products.service';
 import { buildCreateProductPayload } from '../utils/payload';
+import { slugify } from '../utils/product';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { BasicInfoSection } from './BasicInfoSection';
 import { PricingInventorySection } from './PricingInventorySection';
 import { VariantsSection } from './VariantsSection';
 import { MediaSection } from './MediaSection';
 import { OrganizationSection } from './OrganizationSection';
-import { SeoSection } from './SeoSection';
 import { ProductSidebar } from './ProductSidebar';
 import { FormFooter } from './FormFooter';
 import { ProductPreview } from './ProductPreview';
 
 interface OptionLoadState {
   categories: CategoryOption[];
-  brands: BrandOption[];
   currency: string;
   currencySymbol: string;
   loading: boolean;
@@ -49,20 +48,20 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
 }
 
-export function AddProductForm() {
+export function AddProductForm({ productId }: { productId?: string } = {}) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [options, setOptions] = useState<OptionLoadState>({
     categories: [],
-    brands: [],
-    currency: 'USD',
-    currencySymbol: '$',
+    currency: 'BDT',
+    currencySymbol: '৳',
     loading: true,
     error: null,
   });
   const [uploadState, setUploadState] = useState({ active: 0, failed: 0 });
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [productLoading, setProductLoading] = useState(Boolean(productId));
 
   const methods = useForm<AddProductFormValues>({
     resolver: zodResolver(addProductSchema),
@@ -84,10 +83,82 @@ export function AddProductForm() {
 
   useUnsavedChanges(isDirty || uploadState.active > 0 || uploadState.failed > 0);
 
+  // Pre-load product data when in edit mode
+  useEffect(() => {
+    if (!productId) return;
+    setProductLoading(true);
+    adminProductService
+      .getProduct(productId)
+      .then((p) => {
+        reset({
+          title: p.title || '',
+          slug: p.slug || '',
+          sku: p.sku || '',
+          barcode: p.barcode || '',
+          shortDescription: p.shortDescription || '',
+          description: p.description || '',
+          categoryId: p.categoryId || p.category?.id || '',
+          basePrice: Number(p.basePrice) || 0,
+          comparePrice: p.comparePrice ? Number(p.comparePrice) : undefined,
+          costPrice: p.costPrice ? Number(p.costPrice) : undefined,
+          stock: p.stock || 0,
+          lowStockThreshold: p.lowStockThreshold || 5,
+          hasVariants: p.hasVariants || (Array.isArray(p.variants) && p.variants.length > 0) || false,
+          isFeatured: p.isFeatured || false,
+          isBestSeller: p.isBestSeller || false,
+          isActive: p.isActive ?? true,
+          images: (p.images || []).map((img: { url: string; altText?: string; isThumbnail?: boolean }) => ({
+            url: img.url,
+            altText: img.altText || '',
+            isThumbnail: img.isThumbnail || false,
+          })),
+          variants: (p.variants || []).map((v: {
+            id?: string;
+            title?: string;
+            sku?: string;
+            barcode?: string;
+            price?: number;
+            comparePrice?: number;
+            costPrice?: number;
+            stock?: number;
+            lowStockThreshold?: number;
+            attributes?: Record<string, string>;
+            isActive?: boolean;
+          }) => ({
+            id: v.id,
+            title: v.title || '',
+            sku: v.sku || '',
+            barcode: v.barcode || '',
+            price: Number(v.price) || 0,
+            comparePrice: v.comparePrice ? Number(v.comparePrice) : undefined,
+            costPrice: v.costPrice ? Number(v.costPrice) : undefined,
+            stock: v.stock || 0,
+            lowStockThreshold: v.lowStockThreshold || 5,
+            attributes: v.attributes || {},
+            isActive: v.isActive ?? true,
+          })),
+          seo: {
+            title: p.metadata?.seo?.title || '',
+            description: p.metadata?.seo?.description || '',
+            keywords: Array.isArray(p.metadata?.seo?.keywords)
+              ? p.metadata.seo.keywords.join(', ')
+              : '',
+            canonicalUrl: p.metadata?.seo?.canonicalUrl || '',
+          },
+        });
+      })
+      .catch((err) => {
+        console.error('Failed to load product details:', err);
+        setToast({ type: 'error', message: 'Failed to load product details for editing.' });
+      })
+      .finally(() => {
+        setProductLoading(false);
+      });
+  }, [productId, reset]);
+
   const loadOptions = useCallback(async () => {
-    const [categoriesResult, brandsResult, settingsResult] = await Promise.allSettled([
+    const [categoriesResult, settingsResult] = await Promise.allSettled([
       adminProductService.listCategories(),
-      adminProductService.listBrands(),
       adminProductService.getPublicSettings(),
     ]);
 
@@ -96,7 +167,7 @@ export function AddProductForm() {
     const currency =
       typeof settings['store.currency'] === 'string' && settings['store.currency'].trim()
         ? settings['store.currency'].trim()
-        : 'USD';
+        : 'BDT';
     const currencySymbol =
       typeof settings['store.currency_symbol'] === 'string' && settings['store.currency_symbol'].trim()
         ? settings['store.currency_symbol'].trim()
@@ -106,14 +177,10 @@ export function AddProductForm() {
     if (categoriesResult.status === 'rejected') {
       failures.push(`categories: ${errorMessage(categoriesResult.reason)}`);
     }
-    if (brandsResult.status === 'rejected') {
-      failures.push(`brands: ${errorMessage(brandsResult.reason)}`);
-    }
 
     setOptions((current) => ({
       categories:
         categoriesResult.status === 'fulfilled' ? categoriesResult.value : current.categories,
-      brands: brandsResult.status === 'fulfilled' ? brandsResult.value : current.brands,
       currency,
       currencySymbol,
       loading: false,
@@ -148,9 +215,24 @@ export function AddProductForm() {
   }, []);
 
   const onInvalid = useCallback(() => {
-    setToast({ type: 'error', message: 'Please fix the highlighted fields before saving.' });
+    const fieldErrors = methods.formState.errors;
+    const errorDetails: string[] = [];
+
+    if (fieldErrors.title?.message) errorDetails.push(String(fieldErrors.title.message));
+    if (fieldErrors.categoryId?.message) errorDetails.push(String(fieldErrors.categoryId.message));
+    if (fieldErrors.basePrice?.message) errorDetails.push(String(fieldErrors.basePrice.message));
+    if (fieldErrors.sku?.message) errorDetails.push(String(fieldErrors.sku.message));
+    if (fieldErrors.description?.message) errorDetails.push(String(fieldErrors.description.message));
+    if (fieldErrors.variants?.message) errorDetails.push(String(fieldErrors.variants.message));
+
+    const message =
+      errorDetails.length > 0
+        ? `Please fix: ${errorDetails.join(' • ')}`
+        : 'Please fix the highlighted fields before saving.';
+
+    setToast({ type: 'error', message });
     scrollToError();
-  }, [scrollToError]);
+  }, [methods.formState.errors, scrollToError]);
 
   const applyServerErrors = useCallback(
     (details: ApiFieldError[]) => {
@@ -183,15 +265,22 @@ export function AddProductForm() {
       const payload = buildCreateProductPayload(values, isActive);
 
       try {
-        const created = await adminProductService.createProduct(payload);
+        let resultProduct;
+        if (productId) {
+          resultProduct = await adminProductService.updateProduct(productId, payload);
+        } else {
+          resultProduct = await adminProductService.createProduct(payload);
+        }
         setPreviewOpen(false);
         setToast({
           type: 'success',
-          message: `Product "${created.title}" created successfully as ${
-            created.isActive ? 'published' : 'draft'
-          }. Redirecting to products...`,
+          message: `Product "${resultProduct.title}" ${
+            productId ? 'updated' : 'created'
+          } successfully as ${resultProduct.isActive ? 'published' : 'draft'}. Redirecting to products...`,
         });
-        reset(createEmptyProductValues());
+        if (!productId) {
+          reset(createEmptyProductValues());
+        }
         formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         window.setTimeout(() => router.push('/admin/products'), 1400);
       } catch (error) {
@@ -223,9 +312,6 @@ export function AddProductForm() {
           if (message.includes('category')) {
             setError('categoryId', { type: 'server', message: error.message });
           }
-          if (message.includes('brand')) {
-            setError('brandId', { type: 'server', message: error.message });
-          }
 
           setToast({ type: 'error', message: error.message });
           scrollToError();
@@ -241,6 +327,7 @@ export function AddProductForm() {
     [
       applyServerErrors,
       clearErrors,
+      productId,
       reset,
       router,
       scrollToError,
@@ -252,26 +339,47 @@ export function AddProductForm() {
   );
 
   const submitWithStatus = useCallback(
-    async (isActive: boolean) => {
-      const valid = await trigger(undefined, { shouldFocus: true });
-      if (!valid) {
-        onInvalid();
-        return;
+    (isActive: boolean) => {
+      // Auto-populate slug if empty
+      const currentTitle = getValues('title') ?? '';
+      if (!getValues('slug')) {
+        setValue('slug', slugify(currentTitle) || `product-${Date.now()}`, { shouldDirty: true });
       }
-      await submitProduct(getValues(), isActive);
+
+      // If hasVariants is false, ensure variants is empty
+      if (!getValues('hasVariants')) {
+        setValue('variants', [], { shouldValidate: false });
+      }
+
+      methods.handleSubmit(
+        async (formData: AddProductFormValues) => {
+          await submitProduct(formData, isActive);
+        },
+        () => {
+          onInvalid();
+        }
+      )();
     },
-    [getValues, onInvalid, submitProduct, trigger],
+    [getValues, methods, onInvalid, setValue, submitProduct],
   );
 
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void submitWithStatus(getValues('isActive'));
+    submitWithStatus(getValues('isActive'));
   };
 
   const formValues = useWatch({ control });
   const values = formValues as AddProductFormValues;
   const categoryName = options.categories.find((category) => category.id === values.categoryId)?.name;
-  const brandName = options.brands.find((brand) => brand.id === values.brandId)?.name;
+
+  if (productLoading) {
+    return (
+      <div className="flex min-h-[400px] flex-col items-center justify-center gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-[#ff4600]" />
+        <p className="text-xs font-semibold text-neutral-500">Loading product details...</p>
+      </div>
+    );
+  }
 
   return (
     <FormProvider {...methods}>
@@ -283,9 +391,13 @@ export function AddProductForm() {
                 <PackagePlus className="h-4 w-4" />
               </span>
               <div>
-                <h1 className="font-editorial text-2xl font-semibold text-neutral-900">Add New Product</h1>
+                <h1 className="font-editorial text-2xl font-semibold text-neutral-900">
+                  {productId ? 'Edit Product' : 'Add New Product'}
+                </h1>
                 <p className="mt-0.5 text-xs text-neutral-500">
-                  Create a product connected to real categories, brands, and Cloudinary media.
+                  {productId
+                    ? 'Update product details, pricing, variants, and stock.'
+                    : 'Create a product connected to real categories and Cloudinary media.'}
                 </p>
               </div>
             </div>
@@ -326,7 +438,6 @@ export function AddProductForm() {
             <PricingInventorySection currency={options.currency} currencySymbol={options.currencySymbol} />
             <VariantsSection />
             <MediaSection onUploadStateChange={setUploadState} />
-            <SeoSection />
           </div>
 
           <div className="grid gap-6">
@@ -334,7 +445,6 @@ export function AddProductForm() {
               organizationSlot={
                 <OrganizationSection
                   categories={options.categories}
-                  brands={options.brands}
                   loading={options.loading}
                   error={options.error}
                   onRetry={refreshOptions}
@@ -347,18 +457,11 @@ export function AddProductForm() {
         <FormFooter
           isSubmitting={isSubmitting}
           isValidating={isValidating}
-          isDirty={isDirty}
           uploadingImages={uploadState.active > 0}
-          failedUploads={uploadState.failed}
-          onSaveDraft={() => {
-            setValue('isActive', false, { shouldDirty: true });
-            void submitWithStatus(false);
-          }}
           onPublish={() => {
-            setValue('isActive', true, { shouldDirty: true });
-            void submitWithStatus(true);
+            submitWithStatus(getValues('isActive'));
           }}
-          onPreview={() => setPreviewOpen(true)}
+          isEdit={Boolean(productId)}
         />
       </form>
 
@@ -368,7 +471,6 @@ export function AddProductForm() {
           values={values}
           currency={options.currency}
           categoryName={categoryName}
-          brandName={brandName}
         />
       )}
     </FormProvider>

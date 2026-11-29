@@ -5,7 +5,7 @@ import type {
   ProductSeoPayload,
   ProductVariantPayload,
 } from '../types';
-import { sanitizeHtml, splitCommaList } from './product';
+import { sanitizeHtml, slugify, splitCommaList } from './product';
 
 function optionalText(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -45,6 +45,7 @@ function buildSeo(seo: AddProductFormValues['seo']): ProductSeoPayload | undefin
 
 function buildVariants(variants: AddProductFormValues['variants']): ProductVariantPayload[] {
   return variants.map((variant, index) => ({
+    ...(variant.id ? { id: variant.id } : {}),
     title: variant.title.trim(),
     sku: variant.sku.trim(),
     ...(optionalText(variant.barcode) ? { barcode: optionalText(variant.barcode) } : {}),
@@ -71,9 +72,11 @@ export function buildCreateProductPayload(
     : values.stock;
   const seo = buildSeo(values.seo);
 
+  const slug = (values.slug?.trim() || slugify(values.title) || `product-${Date.now()}`).toLowerCase();
+
   return {
     title: values.title.trim(),
-    slug: values.slug.trim(),
+    slug,
     description: sanitizeHtml(values.description),
     shortDescription: optionalText(values.shortDescription),
     sku: values.sku.trim(),
@@ -85,9 +88,9 @@ export function buildCreateProductPayload(
     lowStockThreshold: values.lowStockThreshold,
     hasVariants: values.hasVariants,
     isFeatured: values.isFeatured,
+    isBestSeller: values.isBestSeller ?? false,
     isActive,
     categoryId: values.categoryId,
-    brandId: optionalText(values.brandId),
     seo,
     images: buildImages(values.images),
     variants,

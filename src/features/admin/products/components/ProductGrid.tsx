@@ -89,16 +89,20 @@ export function ProductCard({
         </span>
         <div className="flex items-center justify-between gap-2 mb-1 text-[10px]">
           <span className="text-neutral-500 truncate">{product.category?.name || '—'}</span>
-          <span className="text-neutral-500 truncate">{product.brand?.name || '—'}</span>
+          {product.isBestSeller && (
+            <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+              ★ Best Seller
+            </span>
+          )}
         </div>
         <div className="mt-auto">
           <div className="flex items-baseline gap-1 mb-2">
             <span className="font-semibold text-neutral-900">
-              {product.basePrice.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+              ৳{Number(product.basePrice).toLocaleString()}
             </span>
             {product.comparePrice && (
               <span className="text-[10px] text-neutral-400 line-through">
-                {product.comparePrice.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+                ৳{Number(product.comparePrice).toLocaleString()}
               </span>
             )}
           </div>

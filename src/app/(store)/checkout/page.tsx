@@ -106,7 +106,9 @@ export default function CheckoutPage() {
   // Coupon
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [couponDiscount, setCouponDiscount] = useState<number>(0);
   const [couponError, setCouponError] = useState('');
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
 
   // Order Details for Success screen
   const [placedOrderNumber, setPlacedOrderNumber] = useState('');
@@ -154,20 +156,56 @@ export default function CheckoutPage() {
   const shippingFee = subtotal === 0 ? 0 : isDhakaDivision ? 60 : 120;
   const shippingLabel = isDhakaDivision ? 'Shipping (Dhaka)' : 'Shipping (Outside Dhaka)';
 
-  const discountAmount = appliedCoupon ? Math.round(subtotal * 0.1) : 0; // 10% coupon discount
+  const discountAmount = appliedCoupon ? couponDiscount : 0;
   const finalTotal = Math.max(0, subtotal - discountAmount + shippingFee);
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     setCouponError('');
-    if (!couponCode.trim()) return;
+    const code = couponCode.trim().toUpperCase();
+    if (!code) return;
 
-    if (couponCode.toUpperCase() === 'MODORA10' || couponCode.toUpperCase() === 'SAVE10') {
-      setAppliedCoupon(couponCode.toUpperCase());
+    try {
+      setIsApplyingCoupon(true);
+      const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+      const token = getAccessToken();
+
+      const res = await fetch(`${API_URL}/coupons/validate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          code,
+          subtotal,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message || json?.message || 'Invalid coupon code.');
+      }
+
+      const evaluation = json.data;
+      setAppliedCoupon(evaluation.code);
+      setCouponDiscount(Number(evaluation.discountAmount) || 0);
       setCouponError('');
-    } else {
-      setCouponError('Invalid coupon code. Try "MODORA10"');
+    } catch (err: any) {
+      setAppliedCoupon(null);
+      setCouponDiscount(0);
+      setCouponError(err?.message || 'Invalid coupon code.');
+    } finally {
+      setIsApplyingCoupon(false);
     }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponDiscount(0);
+    setCouponCode('');
+    setCouponError('');
   };
 
   const handleConfirmOrder = async (e: React.FormEvent) => {
@@ -180,6 +218,11 @@ export default function CheckoutPage() {
 
     if (!fullName.trim()) {
       alert('Please enter your full name.');
+      return;
+    }
+    const effectiveEmail = (email || user?.email || '').trim();
+    if (!effectiveEmail) {
+      alert('Please enter your email address.');
       return;
     }
     if (!phone.trim()) {
@@ -214,7 +257,7 @@ export default function CheckoutPage() {
       const chosenUnion = unionOptions.find((un) => String(un.id) === String(selectedUnionId));
 
       const payload = {
-        customerEmail: email || user.email,
+        customerEmail: effectiveEmail,
         customerPhone: phone,
         customerName: fullName,
         shippingAddress: {
@@ -734,29 +777,48 @@ export default function CheckoutPage() {
 
               {/* Coupon Code Input */}
               <div className="mt-4 pt-3.5 border-t border-neutral-100">
-                <div className="flex space-x-2">
-                  <input
-                    type="text"
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value)}
-                    placeholder="Enter coupon code"
-                    className="flex-1 px-3 py-2 text-xs border border-neutral-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#ff4600] uppercase"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleApplyCoupon}
-                    className="px-4 py-2 bg-neutral-900 hover:bg-black text-white text-xs font-semibold rounded-lg transition-colors"
-                  >
-                    Apply
-                  </button>
-                </div>
-                {couponError && (
-                  <p className="text-[11px] text-red-500 mt-1">{couponError}</p>
-                )}
-                {appliedCoupon && (
-                  <p className="text-[11px] text-green-600 mt-1">
-                    Coupon &ldquo;{appliedCoupon}&rdquo; applied successfully!
-                  </p>
+                {appliedCoupon ? (
+                  <div className="p-3 bg-green-50 border border-green-200 rounded-xl flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-bold text-green-800">
+                        Coupon &ldquo;{appliedCoupon}&rdquo; Applied!
+                      </p>
+                      <p className="text-[11px] text-green-700">
+                        You saved ৳{discountAmount} on this order
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="text-xs font-bold text-red-600 hover:text-red-800 underline cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <div className="flex space-x-2">
+                      <input
+                        type="text"
+                        value={couponCode}
+                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                        placeholder="Enter coupon code"
+                        disabled={isApplyingCoupon}
+                        className="flex-1 px-3 py-2 text-xs border border-neutral-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#ff4600] uppercase font-mono font-bold"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyCoupon}
+                        disabled={isApplyingCoupon || !couponCode.trim()}
+                        className="px-4 py-2 bg-neutral-900 hover:bg-black disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                      >
+                        {isApplyingCoupon ? 'Checking...' : 'Apply'}
+                      </button>
+                    </div>
+                    {couponError && (
+                      <p className="text-[11px] text-red-500 mt-1.5 font-medium">{couponError}</p>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

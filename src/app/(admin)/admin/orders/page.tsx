@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ShoppingBag, Search, ChevronLeft, ChevronRight, RefreshCw,
   Eye, Truck, CheckCircle, XCircle, Package, Clock,
-  MapPin, ChevronDown, X, Loader2, AlertCircle,
+  MapPin, ChevronDown, X, Loader2, AlertCircle, Printer, RotateCcw,
 } from 'lucide-react';
 import Link from 'next/link';
 import { getAccessToken } from '@/features/auth/services/auth.service';
@@ -113,11 +113,13 @@ function StatusModal({ order, onClose, onDone }: StatusModalProps) {
   const [tracking, setTracking] = useState(order.trackingNumber ?? '');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
+  const [restock, setRestock] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const needsTracking = selected === 'SHIPPED' || selected === 'OUT_FOR_DELIVERY';
   const isCancel = selected === 'CANCELLED';
+  const isRefund = selected === 'REFUNDED';
 
   async function submit() {
     setError('');
@@ -128,6 +130,11 @@ function StatusModal({ order, onClose, onDone }: StatusModalProps) {
         if (!reason.trim()) { setError('Please enter a cancellation reason.'); setLoading(false); return; }
         await apiFetch(`/admin/orders/${order.id}/cancel`, {
           method: 'POST', body: JSON.stringify({ reason }),
+        });
+      } else if (isRefund) {
+        if (!reason.trim()) { setError('Please enter a refund reason.'); setLoading(false); return; }
+        await apiFetch(`/admin/orders/${order.id}/refund`, {
+          method: 'POST', body: JSON.stringify({ reason, restock }),
         });
       } else {
         if (needsTracking && !tracking.trim()) {
@@ -178,7 +185,11 @@ function StatusModal({ order, onClose, onDone }: StatusModalProps) {
                       onClick={() => setSelected(s)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                         selected === s
-                          ? 'bg-[#ff4600] border-[#ff4600] text-white'
+                          ? s === 'CANCELLED'
+                            ? 'bg-red-500 border-red-500 text-white'
+                            : s === 'REFUNDED'
+                            ? 'bg-pink-600 border-pink-600 text-white'
+                            : 'bg-[#ff4600] border-[#ff4600] text-white'
                           : 'border-gray-200 text-gray-600 hover:bg-gray-50'
                       }`}
                     >
@@ -215,6 +226,30 @@ function StatusModal({ order, onClose, onDone }: StatusModalProps) {
                     className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ff4600] focus:border-transparent resize-none"
                   />
                 </div>
+              ) : isRefund ? (
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-semibold text-gray-700 mb-1.5 block">
+                      Refund Reason <span className="text-red-500">*</span>
+                    </label>
+                    <textarea
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      rows={3}
+                      placeholder="Why is this order being refunded? (e.g. Customer returned parcel, defective item)"
+                      className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-transparent resize-none"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={restock}
+                      onChange={(e) => setRestock(e.target.checked)}
+                      className="rounded border-gray-300 text-[#ff4600] focus:ring-[#ff4600]"
+                    />
+                    Restock returned items back into store inventory
+                  </label>
+                </div>
               ) : (
                 <div>
                   <label className="text-xs font-semibold text-gray-700 mb-1.5 block">Note (optional)</label>
@@ -245,14 +280,294 @@ function StatusModal({ order, onClose, onDone }: StatusModalProps) {
               onClick={submit}
               disabled={loading || !selected}
               className={`flex-1 py-2.5 rounded-xl text-sm font-bold text-white transition flex items-center justify-center gap-2 ${
-                isCancel ? 'bg-red-500 hover:bg-red-600' : 'bg-[#ff4600] hover:bg-[#e03e00]'
+                isCancel
+                  ? 'bg-red-500 hover:bg-red-600'
+                  : isRefund
+                  ? 'bg-pink-600 hover:bg-pink-700'
+                  : 'bg-[#ff4600] hover:bg-[#e03e00]'
               } disabled:opacity-60`}
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isCancel ? 'Confirm Cancel' : 'Update Status'}
+              {isCancel ? 'Confirm Cancel' : isRefund ? 'Process Refund' : 'Update Status'}
             </button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Printable Shipping Sticker & Invoice Modal ──────────────────────────────
+
+interface InvoiceModalProps {
+  orderId: string;
+  onClose: () => void;
+}
+
+interface OrderDetailItem {
+  id: string;
+  productTitle: string;
+  sku: string;
+  variantTitle?: string | null;
+  unitPrice: number;
+  quantity: number;
+  total: number;
+}
+
+interface OrderDetailData {
+  id: string;
+  orderNumber: string;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  status: OrderStatus;
+  subtotal: number;
+  discountAmount: number;
+  shippingAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  currency: string;
+  shippingAddress: any;
+  shippingMethod: string | null;
+  trackingNumber: string | null;
+  createdAt: string;
+  items: OrderDetailItem[];
+  payments: { provider: string; status: string; amount: number }[];
+}
+
+function InvoiceModal({ orderId, onClose }: InvoiceModalProps) {
+  const [data, setData] = useState<OrderDetailData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setLoading(true);
+    apiFetch(`/admin/orders/${orderId}`)
+      .then((res) => {
+        setData(res.data);
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Failed to load order invoice details');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [orderId]);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const address = data?.shippingAddress ?? {};
+  const fullAddress = [
+    address.address || address.line1,
+    address.union,
+    address.upazila,
+    address.district,
+    address.division,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const primaryPhone = data?.customerPhone || address.phone || '—';
+  const altPhone = address.altPhone;
+  const isCod = data?.payments?.[0]?.provider === 'cod' || !data?.payments?.length;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #printable-shipping-label, #printable-shipping-label * {
+            visibility: visible;
+          }
+          #printable-shipping-label {
+            position: fixed;
+            left: 0;
+            top: 0;
+            width: 100%;
+            margin: 0;
+            padding: 24px;
+            background: white !important;
+            border: 2px solid #000 !important;
+            z-index: 999999;
+          }
+          .no-print {
+            display: none !important;
+          }
+        }
+      `}</style>
+
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-8 overflow-hidden border border-gray-100 flex flex-col max-h-[90vh]">
+        {/* Modal Top Bar */}
+        <div className="flex items-center justify-between p-4 px-6 border-b border-gray-100 bg-gray-50/80 no-print">
+          <div className="flex items-center gap-2">
+            <span className="p-2 rounded-lg bg-orange-100 text-[#ff4600]">
+              <Printer className="w-4 h-4" />
+            </span>
+            <div>
+              <p className="text-xs font-bold text-gray-900 uppercase tracking-wider">Packaging Slip & Shipping Sticker</p>
+              <p className="text-xs text-gray-500">{data?.orderNumber ?? 'Loading order...'}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handlePrint}
+              disabled={loading || !data}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff4600] hover:bg-[#e03e00] text-white rounded-xl text-xs font-bold shadow-sm transition disabled:opacity-50 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print Sticker / Invoice</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-200/50 rounded-xl transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Modal Content / Printable Sticker */}
+        <div className="p-6 overflow-y-auto flex-1">
+          {loading && (
+            <div className="flex flex-col items-center justify-center py-12 gap-3">
+              <Loader2 className="w-8 h-8 animate-spin text-[#ff4600]" />
+              <p className="text-xs font-semibold text-gray-500">Generating shipping sticker...</p>
+            </div>
+          )}
+
+          {error && (
+            <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-medium">
+              {error}
+            </div>
+          )}
+
+          {data && (
+            <div
+              id="printable-shipping-label"
+              className="border-2 border-black rounded-xl p-5 bg-white text-black space-y-4 font-sans text-xs"
+            >
+              {/* Sticker Header */}
+              <div className="flex items-start justify-between border-b-2 border-black pb-3">
+                <div>
+                  <h2 className="text-xl font-black uppercase tracking-wider">MODORA ATELIER</h2>
+                  <p className="text-[10px] text-gray-600 font-medium">E-Commerce Parcel Delivery Slip</p>
+                  <p className="text-[10px] text-gray-500">Helpline: +880 1800-000000 | Dhaka, BD</p>
+                </div>
+                <div className="text-right">
+                  <span className="inline-block px-2.5 py-1 border-2 border-black font-black text-xs uppercase bg-black text-white rounded">
+                    {isCod ? 'CASH ON DELIVERY (COD)' : 'PREPAID ONLINE'}
+                  </span>
+                  <p className="mt-1 font-mono text-[11px] font-bold">{data.orderNumber}</p>
+                </div>
+              </div>
+
+              {/* Recipient / Customer Delivery Box */}
+              <div className="border border-black rounded-lg p-3 bg-gray-50/50">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-600 mb-1 border-b pb-1">
+                  Recipient Details (কাস্টমার ডেলিভারি তথ্য)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                  <div>
+                    <p className="text-[10px] text-gray-500 font-semibold uppercase">Customer Name:</p>
+                    <p className="text-sm font-black text-gray-950">{data.customerName || 'Customer'}</p>
+                    <p className="text-xs font-bold text-gray-900 mt-1 flex items-center gap-1">
+                      📞 {primaryPhone} {altPhone ? `/ ${altPhone}` : ''}
+                    </p>
+                    {data.customerEmail && <p className="text-[10px] text-gray-600 truncate">{data.customerEmail}</p>}
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-gray-500 font-semibold uppercase">Delivery Address:</p>
+                    <p className="text-xs font-bold text-gray-950 leading-relaxed">
+                      {fullAddress || 'No detailed address provided'}
+                    </p>
+                    {address.deliveryNote && (
+                      <p className="text-[10px] text-orange-800 font-medium mt-1 bg-orange-50 p-1 rounded border border-orange-200">
+                        Note: {address.deliveryNote}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Order Meta row */}
+              <div className="grid grid-cols-3 gap-2 border border-black rounded-lg p-2.5 text-center">
+                <div>
+                  <p className="text-[10px] text-gray-500 font-bold uppercase">Order Date</p>
+                  <p className="font-bold">{formatDate(data.createdAt)}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-gray-500 font-bold uppercase">Tracking No.</p>
+                  <p className="font-mono font-bold text-xs">{data.trackingNumber || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-gray-500 font-bold uppercase">Shipping Method</p>
+                  <p className="font-bold">{data.shippingMethod || 'Standard'}</p>
+                </div>
+              </div>
+
+              {/* Product Items Table */}
+              <div>
+                <table className="w-full border-collapse border border-black text-left text-[11px]">
+                  <thead>
+                    <tr className="bg-gray-100 border-b border-black">
+                      <th className="border-r border-black p-1.5 font-bold">#</th>
+                      <th className="border-r border-black p-1.5 font-bold">Product Item</th>
+                      <th className="border-r border-black p-1.5 font-mono text-[10px]">SKU</th>
+                      <th className="border-r border-black p-1.5 text-center font-bold">Qty</th>
+                      <th className="p-1.5 text-right font-bold">Price</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items?.map((item, idx) => (
+                      <tr key={item.id} className="border-b border-gray-300">
+                        <td className="border-r border-black p-1.5 text-center">{idx + 1}</td>
+                        <td className="border-r border-black p-1.5 font-medium">
+                          {item.productTitle}
+                          {item.variantTitle && (
+                            <span className="block text-[10px] text-gray-500">({item.variantTitle})</span>
+                          )}
+                        </td>
+                        <td className="border-r border-black p-1.5 font-mono text-[10px]">{item.sku}</td>
+                        <td className="border-r border-black p-1.5 text-center font-bold">{item.quantity}</td>
+                        <td className="p-1.5 text-right font-bold">৳{item.total.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Financial Box / Amount to Collect */}
+              <div className="flex items-center justify-between border-2 border-black p-3 rounded-lg bg-gray-50">
+                <div>
+                  <p className="text-[10px] text-gray-600 font-bold uppercase">Payment Mode:</p>
+                  <p className="text-xs font-black uppercase text-gray-900">
+                    {data.payments?.[0]?.status === 'CAPTURED' ? 'PAID FULLY' : 'CASH ON DELIVERY'}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] text-gray-600 font-bold uppercase">Amount to Collect (সর্বমোট আদায়যোগ্য):</p>
+                  <p className="text-lg font-black text-black">
+                    {isCod ? `৳${data.totalAmount.toLocaleString()}` : '৳0.00 (PAID)'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Barcode Simulation & Footer */}
+              <div className="pt-2 border-t border-dashed border-gray-400 text-center space-y-1">
+                <div className="inline-block tracking-[0.4em] font-mono text-sm font-black uppercase px-4 py-1 bg-gray-100 border border-gray-400">
+                  ||| | ||||| |||| || ||||| || |||
+                </div>
+                <p className="text-[9px] text-gray-500">
+                  Please verify package condition before accepting. Helpline: +880 1800-000000.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -266,7 +581,9 @@ const STATUS_FILTERS: { label: string; value: string }[] = [
   { label: 'Confirmed', value: 'CONFIRMED' },
   { label: 'Processing', value: 'PROCESSING' },
   { label: 'Shipped', value: 'SHIPPED' },
+  { label: 'Out for Delivery', value: 'OUT_FOR_DELIVERY' },
   { label: 'Delivered', value: 'DELIVERED' },
+  { label: 'Returned', value: 'RETURNED' },
   { label: 'Cancelled', value: 'CANCELLED' },
   { label: 'Refunded', value: 'REFUNDED' },
 ];
@@ -281,6 +598,7 @@ export default function OrdersAdminPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [modalOrder, setModalOrder] = useState<AdminOrder | null>(null);
+  const [invoiceOrderId, setInvoiceOrderId] = useState<string | null>(null);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -473,12 +791,20 @@ export default function OrdersAdminPage() {
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-1.5">
+                        {/* Print Invoice / Shipping Sticker */}
+                        <button
+                          onClick={() => setInvoiceOrderId(order.id)}
+                          title="Print Shipping Sticker / Invoice"
+                          className="p-1.5 border border-orange-200 bg-orange-50/50 hover:bg-orange-100 text-[#ff4600] rounded-lg transition cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
                         {/* Update Status */}
                         {ALLOWED_NEXT[order.status].length > 0 && (
                           <button
                             onClick={() => setModalOrder(order)}
                             title="Update Status"
-                            className="p-1.5 bg-[#ff4600] hover:bg-[#e03e00] text-white rounded-lg transition"
+                            className="p-1.5 bg-[#ff4600] hover:bg-[#e03e00] text-white rounded-lg transition cursor-pointer"
                           >
                             <ChevronDown className="w-3.5 h-3.5" />
                           </button>
@@ -487,7 +813,7 @@ export default function OrdersAdminPage() {
                         <button
                           onClick={() => setModalOrder(order)}
                           title="Manage Order"
-                          className="p-1.5 border border-gray-200 hover:bg-gray-50 text-gray-600 rounded-lg transition"
+                          className="p-1.5 border border-gray-200 hover:bg-gray-50 text-gray-600 rounded-lg transition cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
@@ -532,6 +858,11 @@ export default function OrdersAdminPage() {
       {/* Status Modal */}
       {modalOrder && (
         <StatusModal order={modalOrder} onClose={() => setModalOrder(null)} onDone={handleDone} />
+      )}
+
+      {/* Invoice / Shipping Label Modal */}
+      {invoiceOrderId && (
+        <InvoiceModal orderId={invoiceOrderId} onClose={() => setInvoiceOrderId(null)} />
       )}
     </div>
   );

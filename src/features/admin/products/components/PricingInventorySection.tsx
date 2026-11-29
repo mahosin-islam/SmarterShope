@@ -1,11 +1,10 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useFormContext } from 'react-hook-form';
-import { BadgeDollarSign, Boxes } from 'lucide-react';
+import { useFormContext, useWatch } from 'react-hook-form';
+import { BadgeDollarSign, Check, Layers } from 'lucide-react';
 import type { AddProductFormValues } from '../schema';
-import { formatMoney } from '../utils/product';
-import { Field, SectionCard, Toggle, inputClassName } from './ui';
+import { Field, SectionCard, inputClassName } from './ui';
 
 interface PricingInventorySectionProps {
   currency: string;
@@ -24,23 +23,19 @@ function parseNumberInput(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-const toOptionalNumber = parseNumberInput;
 const toNumber = parseNumberInput;
 
 export function PricingInventorySection({ currency, currencySymbol }: PricingInventorySectionProps) {
   const {
+    control,
     register,
-    watch,
     setValue,
     clearErrors,
     formState: { errors },
   } = useFormContext<AddProductFormValues>();
 
-  const hasVariants = watch('hasVariants');
-  const basePrice = watch('basePrice');
-  const comparePrice = watch('comparePrice');
-  const costPrice = watch('costPrice');
-  const variants = watch('variants') ?? [];
+  const hasVariants = useWatch({ control, name: 'hasVariants' }) ?? false;
+  const variants = useWatch({ control, name: 'variants' }) ?? [];
   const totalVariantStock = variants.reduce((total, variant) => total + (Number(variant.stock) || 0), 0);
 
   useEffect(() => {
@@ -48,18 +43,6 @@ export function PricingInventorySection({ currency, currencySymbol }: PricingInv
       setValue('stock', totalVariantStock, { shouldValidate: false });
     }
   }, [hasVariants, totalVariantStock, setValue]);
-
-  const margin =
-    typeof basePrice === 'number' && typeof costPrice === 'number' && basePrice > 0 && costPrice > 0
-      ? ((basePrice - costPrice) / basePrice) * 100
-      : null;
-  const discount =
-    typeof basePrice === 'number' &&
-    typeof comparePrice === 'number' &&
-    comparePrice > basePrice &&
-    comparePrice > 0
-      ? ((comparePrice - basePrice) / comparePrice) * 100
-      : null;
 
   const prefixPadding = currencySymbol.length > 1 ? 'pl-12' : 'pl-8';
   const pricePrefix = (
@@ -71,12 +54,12 @@ export function PricingInventorySection({ currency, currencySymbol }: PricingInv
   return (
     <SectionCard
       title="Pricing & Inventory"
-      description={`Prices are stored in ${currency}. SKUs and stock feed the live inventory ledger.`}
+      description={`Set the product price in ${currency} and available inventory.`}
       icon={BadgeDollarSign}
     >
       <div className="grid gap-5">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Base price" htmlFor="basePrice" required error={errors.basePrice?.message}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Price" htmlFor="basePrice" required error={errors.basePrice?.message}>
             <div className="relative">
               {pricePrefix}
               <input
@@ -95,182 +78,117 @@ export function PricingInventorySection({ currency, currencySymbol }: PricingInv
           </Field>
 
           <Field
-            label="Compare-at price"
-            htmlFor="comparePrice"
-            error={errors.comparePrice?.message}
-            hint={discount ? `${discount.toFixed(1)}% markdown shown in storefront.` : 'Optional original price.'}
+            label="Stock Quantity"
+            htmlFor="stock"
+            required
+            error={hasVariants ? undefined : errors.stock?.message}
+            hint={hasVariants ? 'Calculated automatically from variant stocks.' : undefined}
           >
-            <div className="relative">
-              {pricePrefix}
+            {hasVariants ? (
+              <div className={`${inputClassName} flex items-center justify-between bg-neutral-50 text-neutral-600`}>
+                <span className="font-semibold">{totalVariantStock} units</span>
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
+                  Total from variants
+                </span>
+              </div>
+            ) : (
               <input
-                id="comparePrice"
+                id="stock"
                 type="number"
                 min="0"
-                step="0.01"
-                inputMode="decimal"
-                placeholder="Optional"
-                aria-invalid={Boolean(errors.comparePrice)}
-                aria-describedby={errors.comparePrice ? 'comparePrice-error' : undefined}
-                className={`${inputClassName} ${prefixPadding}`}
-                {...register('comparePrice', { setValueAs: toOptionalNumber })}
+                step="1"
+                inputMode="numeric"
+                placeholder="e.g. 50"
+                aria-invalid={Boolean(errors.stock)}
+                aria-describedby={errors.stock ? 'stock-error' : undefined}
+                className={inputClassName}
+                {...register('stock', { setValueAs: toNumber })}
               />
-            </div>
+            )}
           </Field>
+        </div>
 
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            label="Cost per item"
-            htmlFor="costPrice"
-            error={errors.costPrice?.message}
-            hint={margin !== null ? `Estimated gross margin: ${margin.toFixed(1)}%.` : 'Used for internal margin reporting.'}
+            label="Product SKU / Code"
+            htmlFor="sku"
+            required
+            error={errors.sku?.message}
+            hint="Unique identifier for inventory tracking."
           >
-            <div className="relative">
-              {pricePrefix}
-              <input
-                id="costPrice"
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                placeholder="Optional"
-                aria-invalid={Boolean(errors.costPrice)}
-                aria-describedby={errors.costPrice ? 'costPrice-error' : undefined}
-                className={`${inputClassName} ${prefixPadding}`}
-                {...register('costPrice', { setValueAs: toOptionalNumber })}
-              />
-            </div>
+            <input
+              id="sku"
+              type="text"
+              maxLength={100}
+              placeholder="e.g. PRD-001"
+              aria-invalid={Boolean(errors.sku)}
+              aria-describedby={errors.sku ? 'sku-error' : undefined}
+              className={`${inputClassName} font-mono`}
+              {...register('sku')}
+            />
           </Field>
-        </div>
 
-        <div className="rounded-lg border border-[#f0eeeb] bg-[#faf9f6] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-neutral-800">Product pricing preview</p>
-              <p className="mt-1 text-[11px] text-neutral-500">
-                {formatMoney(basePrice, currency)}
-                {comparePrice && comparePrice > basePrice ? (
-                  <span className="ml-2 text-neutral-400 line-through">{formatMoney(comparePrice, currency)}</span>
-                ) : null}
-              </p>
-            </div>
-            <span className="rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-neutral-500">
-              {currency}
-            </span>
-          </div>
-        </div>
-
-        <div className="border-t border-[#f0eeeb] pt-5">
-          <div className="mb-4 flex items-center gap-2">
-            <Boxes className="h-4 w-4 text-neutral-500" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Inventory</h3>
-          </div>
-
-          <div className="grid gap-5">
-            <Toggle
-              id="hasVariants"
-              checked={hasVariants}
-              onChange={(checked) => {
-                setValue('hasVariants', checked, { shouldDirty: true });
-                if (!checked) {
+          {/* Interactive variant toggle card */}
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-neutral-700">
+              Variants (Color / Size)
+            </label>
+            <div
+              role="checkbox"
+              tabIndex={0}
+              aria-checked={hasVariants}
+              onClick={() => {
+                const nextChecked = !hasVariants;
+                setValue('hasVariants', nextChecked, { shouldDirty: true, shouldValidate: true });
+                if (!nextChecked) {
                   setValue('variants', [], { shouldDirty: true, shouldValidate: false });
                   clearErrors('variants');
                 }
               }}
-              label="This product has variants"
-              description="Use color and size combinations with individual SKUs, prices, and stock."
-            />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Product SKU"
-                htmlFor="sku"
-                required
-                error={errors.sku?.message}
-                hint="The parent SKU. Variant SKUs must be different."
-              >
-                <input
-                  id="sku"
-                  type="text"
-                  maxLength={100}
-                  placeholder="e.g. MOD-BLAZER-001"
-                  aria-invalid={Boolean(errors.sku)}
-                  aria-describedby={errors.sku ? 'sku-error' : undefined}
-                  className={`${inputClassName} font-mono`}
-                  {...register('sku')}
-                />
-              </Field>
-
-              <Field
-                label="Barcode / UPC"
-                htmlFor="barcode"
-                error={errors.barcode?.message}
-                hint="Optional. Must be unique when supplied."
-              >
-                <input
-                  id="barcode"
-                  type="text"
-                  maxLength={100}
-                  placeholder="Optional"
-                  aria-invalid={Boolean(errors.barcode)}
-                  aria-describedby={errors.barcode ? 'barcode-error' : undefined}
-                  className={`${inputClassName} font-mono`}
-                  {...register('barcode')}
-                />
-              </Field>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Stock on hand"
-                htmlFor="stock"
-                required
-                error={hasVariants ? undefined : errors.stock?.message}
-                hint={
-                  hasVariants
-                    ? 'Calculated from the inventory you enter for each variant.'
-                    : 'Initial stock is recorded as a purchase receipt in the inventory ledger.'
+              onKeyDown={(e) => {
+                if (e.key === ' ' || e.key === 'Enter') {
+                  e.preventDefault();
+                  const nextChecked = !hasVariants;
+                  setValue('hasVariants', nextChecked, { shouldDirty: true, shouldValidate: true });
+                  if (!nextChecked) {
+                    setValue('variants', [], { shouldDirty: true, shouldValidate: false });
+                    clearErrors('variants');
+                  }
                 }
-              >
-                {hasVariants ? (
-                  <div className={`${inputClassName} flex items-center justify-between bg-neutral-50 text-neutral-500`}>
-                    <span>{totalVariantStock} units</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
-                      From variants
-                    </span>
+              }}
+              className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl p-3 transition-all select-none ${
+                hasVariants
+                  ? 'border-2 border-[#ff4600] bg-[#fff7f2] shadow-sm'
+                  : 'border border-[#e8e6e3] bg-white hover:border-neutral-300'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border transition ${
+                    hasVariants ? 'border-[#ff4600] bg-[#ff4600] text-white shadow-sm' : 'border-neutral-300 bg-white'
+                  }`}
+                >
+                  {hasVariants ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : null}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Layers className={`h-4 w-4 ${hasVariants ? 'text-[#ff4600]' : 'text-neutral-400'}`} />
+                  <div>
+                    <p className={`text-xs font-bold ${hasVariants ? 'text-[#ff4600]' : 'text-neutral-800'}`}>
+                      This product has size/color variants
+                    </p>
+                    <p className="text-[11px] text-neutral-500">
+                      {hasVariants ? 'Variant options visible below' : 'Click to enable multiple colors/sizes'}
+                    </p>
                   </div>
-                ) : (
-                  <input
-                    id="stock"
-                    type="number"
-                    min="0"
-                    step="1"
-                    inputMode="numeric"
-                    aria-invalid={Boolean(errors.stock)}
-                    aria-describedby={errors.stock ? 'stock-error' : undefined}
-                    className={inputClassName}
-                    {...register('stock', { setValueAs: toNumber })}
-                  />
-                )}
-              </Field>
-
-              <Field
-                label="Low-stock threshold"
-                htmlFor="lowStockThreshold"
-                required
-                error={errors.lowStockThreshold?.message}
-                hint="Alert the team when available stock reaches this level."
+                </div>
+              </div>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
+                  hasVariants ? 'bg-[#ff4600] text-white' : 'bg-neutral-100 text-neutral-400'
+                }`}
               >
-                <input
-                  id="lowStockThreshold"
-                  type="number"
-                  min="0"
-                  step="1"
-                  inputMode="numeric"
-                  aria-invalid={Boolean(errors.lowStockThreshold)}
-                  aria-describedby={errors.lowStockThreshold ? 'lowStockThreshold-error' : undefined}
-                  className={inputClassName}
-                  {...register('lowStockThreshold', { setValueAs: toNumber })}
-                />
-              </Field>
+                {hasVariants ? 'ACTIVE' : 'OFF'}
+              </span>
             </div>
           </div>
         </div>

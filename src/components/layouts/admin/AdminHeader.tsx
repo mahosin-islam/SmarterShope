@@ -29,7 +29,7 @@ export function AdminHeader({ title }: AdminHeaderProps) {
     [user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
     (user?.email ? user.email.split('@')[0] : 'Elena Vance');
 
-  const displayRole = user?.role === 'ADMIN' ? 'Head of Operations' : user?.role || 'Operations Staff';
+  const displayRole = user?.role === 'ADMIN' ? 'Store Admin' : 'Store Owner';
 
   return (
     <header className="h-16 bg-white border-b border-[#e8e6e3] flex items-center justify-between px-6 flex-shrink-0 z-10">

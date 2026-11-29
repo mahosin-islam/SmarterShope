@@ -13,8 +13,8 @@ export interface ProductListItem {
   isActive: boolean;
   isArchived: boolean;
   isFeatured: boolean;
+  isBestSeller?: boolean;
   category: { id: string; name: string; slug: string } | null;
-  brand: { id: string; name: string; slug: string | null } | null;
   images: Array<{ id: string; url: string; isThumbnail: boolean; altText: string | null }>;
   _count: {
     variants: number;

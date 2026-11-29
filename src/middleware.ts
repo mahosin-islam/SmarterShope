@@ -3,7 +3,7 @@
 // Strategy:
 // - We cannot read localStorage in middleware (edge runtime has no DOM).
 // - On login, the auth context sets a non-sensitive cookie `modora_user_role`
-//   (value: ADMIN | STAFF | CUSTOMER) and `modora_auth_present` (value: 1).
+//   (value: ADMIN | CUSTOMER) and `modora_auth_present` (value: 1).
 // - Middleware reads these cookies to decide routing.
 // - These cookies carry NO backend authority — the backend always validates
 //   the actual Bearer token independently. The cookies are only for UX routing.
@@ -23,7 +23,7 @@ export function middleware(req: NextRequest) {
       // Not logged in at all — redirect to home (modal will open from Navbar)
       return NextResponse.redirect(new URL('/', req.url));
     }
-    if (userRole !== 'ADMIN' && userRole !== 'STAFF') {
+    if (userRole !== 'ADMIN') {
       // Logged in but not admin — redirect to customer dashboard
       return NextResponse.redirect(new URL('/account/dashboard', req.url));
     }

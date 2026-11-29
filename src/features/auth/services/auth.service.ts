@@ -51,7 +51,7 @@ interface ProfileData {
   email: string;
   firstName: string | null;
   lastName: string | null;
-  role: 'CUSTOMER' | 'STAFF' | 'ADMIN';
+  role: 'CUSTOMER' | 'ADMIN';
   phone: string | null;
 }
 

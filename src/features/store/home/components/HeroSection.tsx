@@ -95,14 +95,14 @@ export const HeroSection: React.FC = () => {
 
   return (
     <section
-      className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:py-6"
+      className="w-full"
       aria-label="Promotional Hero Banners"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
       {/* Hero Carousel Container */}
       <div
-        className="group relative w-full aspect-[16/9] sm:aspect-[21/9] md:aspect-[2.3/1] lg:aspect-[2.6/1] max-h-[500px] min-h-[200px] sm:min-h-[260px] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#e8e6e3] bg-neutral-950 shadow-sm"
+        className="group relative  max-h-[500px] min-h-[200px] sm:min-h-[260px]  overflow-hidden border border-[#e8e6e3] bg-neutral-950"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -130,7 +130,7 @@ export const HeroSection: React.FC = () => {
                   fill
                   priority={idx === 0}
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 95vw, 1280px"
-                  className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.015]"
+                  className="object-cover object-center"
                 />
 
                 {/* Subtle bottom vignette to ensure indicators are always visible */}

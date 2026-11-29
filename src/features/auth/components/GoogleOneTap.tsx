@@ -66,7 +66,7 @@ export function GoogleOneTap() {
           addAccount({ email: user.email });
         }
 
-        if (user.role === 'ADMIN' || user.role === 'STAFF') {
+        if (user.role === 'ADMIN') {
           router.push('/admin/dashboard');
         }
         router.refresh();

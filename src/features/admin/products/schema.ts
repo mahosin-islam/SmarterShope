@@ -15,6 +15,7 @@ const imageSchema = z.object({
 });
 
 const variantSchema = z.object({
+  id: z.string().optional(),
   title: z.string().trim().min(1, 'Variant name is required').max(120),
   sku: z.string().trim().min(2, 'Variant SKU must be at least 2 characters').max(100),
   barcode: optionalText(100),
@@ -45,21 +46,13 @@ const seoSchema = z.object({
 
 export const addProductSchema = z
   .object({
-    title: z.string().trim().min(2, 'Title must be at least 2 characters').max(200),
-    slug: z
-      .string()
-      .trim()
-      .min(2, 'Slug is required')
-      .max(200)
-      .regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers, and hyphens only'),
-    sku: z.string().trim().min(2, 'SKU must be at least 2 characters').max(100),
+    title: z.string().trim().min(1, 'Title is required').max(200),
+    slug: z.string().trim().optional(),
+    sku: z.string().trim().min(1, 'SKU is required').max(100),
     barcode: optionalText(100),
     shortDescription: optionalText(300),
-    description: z
-      .string()
-      .refine((value) => stripHtml(value).length >= 10, 'Description must be at least 10 characters'),
-    categoryId: z.string().uuid('Select a category'),
-    brandId: z.string().uuid('Select a valid brand').optional(),
+    description: z.string().trim().min(1, 'Description is required'),
+    categoryId: z.string().trim().min(1, 'Select a category'),
     basePrice: z.number({ message: 'Enter a valid price' }).positive('Price must be greater than 0'),
     comparePrice: optionalPrice,
     costPrice: optionalPrice,
@@ -73,6 +66,7 @@ export const addProductSchema = z
       .nonnegative('Threshold cannot be negative'),
     hasVariants: z.boolean(),
     isFeatured: z.boolean(),
+    isBestSeller: z.boolean(),
     isActive: z.boolean(),
     images: z.array(imageSchema).max(MAX_IMAGES),
     variants: z.array(variantSchema),
@@ -91,7 +85,7 @@ export const addProductSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['variants'],
-        message: 'Generate at least one variant',
+        message: 'Click "+ Create Variants" to generate variants, or turn off the variants switch',
       });
     }
 
@@ -168,7 +162,6 @@ export function createEmptyProductValues(): AddProductFormValues {
     shortDescription: '',
     description: '',
     categoryId: '',
-    brandId: undefined,
     basePrice: 0,
     comparePrice: undefined,
     costPrice: undefined,
@@ -176,6 +169,7 @@ export function createEmptyProductValues(): AddProductFormValues {
     lowStockThreshold: 5,
     hasVariants: false,
     isFeatured: false,
+    isBestSeller: false,
     isActive: true,
     images: [],
     variants: [],

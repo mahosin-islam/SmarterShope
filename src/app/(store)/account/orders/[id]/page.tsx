@@ -13,6 +13,10 @@ import {
   CheckCircle2,
   AlertCircle,
   FileText,
+  RotateCcw,
+  Ban,
+  Loader2,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/contexts/authContext';
 import { getAccessToken } from '@/features/auth/services/auth.service';
@@ -47,10 +51,21 @@ interface ShippingAddress {
   deliveryNote?: string;
 }
 
+export type OrderStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'PROCESSING'
+  | 'SHIPPED'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'RETURNED'
+  | 'CANCELLED'
+  | 'REFUNDED';
+
 interface OrderDetail {
   id: string;
   orderNumber: string;
-  status: 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  status: OrderStatus;
   subtotal: number | string;
   discountAmount: number | string;
   shippingAmount: number | string;
@@ -59,6 +74,7 @@ interface OrderDetail {
   customerName: string;
   customerEmail: string;
   customerPhone?: string | null;
+  customerNotes?: string | null;
   shippingAddress: ShippingAddress;
   shippingMethod?: string | null;
   trackingNumber?: string | null;
@@ -77,67 +93,150 @@ function OrderDetailContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Modals state
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+
+  const [showReturnModal, setShowReturnModal] = useState(false);
+  const [returnReason, setReturnReason] = useState('');
+  const [isReturning, setIsReturning] = useState(false);
+  const [returnError, setReturnError] = useState('');
+
+  const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+
+  const fetchOrder = async () => {
     if (!orderId) return;
+    try {
+      setIsLoading(true);
+      setError(null);
+      const token = getAccessToken();
+      const res = await fetch(`${API_URL}/orders/${orderId}`, {
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
 
-    let isMounted = true;
-    const fetchOrder = async () => {
-      try {
-        setIsLoading(true);
-        setError(null);
-        const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
-        const token = getAccessToken();
-        const res = await fetch(`${API_URL}/orders/${orderId}`, {
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-        });
-
-        if (res.ok) {
-          const json = await res.json();
-          if (isMounted) setOrder(json.data);
-        } else if (res.status === 404) {
-          if (isMounted) setError('Order not found.');
-        } else {
-          if (isMounted) setError('Failed to retrieve order details.');
-        }
-      } catch {
-        if (isMounted) setError('Network error while retrieving order.');
-      } finally {
-        if (isMounted) setIsLoading(false);
+      if (res.ok) {
+        const json = await res.json();
+        setOrder(json.data);
+      } else if (res.status === 404) {
+        setError('Order not found.');
+      } else {
+        setError('Failed to retrieve order details.');
       }
-    };
-
-    fetchOrder();
-    return () => {
-      isMounted = false;
-    };
-  }, [orderId, user]);
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'DELIVERED':
-        return 'bg-green-100 text-green-700 border-green-200';
-      case 'SHIPPED':
-        return 'bg-purple-100 text-purple-700 border-purple-200';
-      case 'CONFIRMED':
-        return 'bg-blue-100 text-blue-700 border-blue-200';
-      case 'CANCELLED':
-        return 'bg-red-100 text-red-700 border-red-200';
-      case 'PENDING':
-      default:
-        return 'bg-amber-100 text-amber-700 border-amber-200';
+    } catch {
+      setError('Network error while retrieving order.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const getStepActive = (step: 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED', currentStatus: string) => {
+  useEffect(() => {
+    fetchOrder();
+  }, [orderId, user]);
+
+  const handleConfirmCancel = async () => {
+    if (!order) return;
+    try {
+      setIsCancelling(true);
+      setCancelError('');
+      const token = getAccessToken();
+      const res = await fetch(`${API_URL}/orders/${order.id}/cancel`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ reason: cancelReason }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message || 'Failed to cancel order.');
+      }
+
+      setShowCancelModal(false);
+      setCancelReason('');
+      await fetchOrder();
+    } catch (err: any) {
+      setCancelError(err?.message || 'Something went wrong.');
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
+  const handleConfirmReturn = async () => {
+    if (!order) return;
+    if (!returnReason.trim()) {
+      setReturnError('Please enter a reason for returning this item.');
+      return;
+    }
+    try {
+      setIsReturning(true);
+      setReturnError('');
+      const token = getAccessToken();
+      const res = await fetch(`${API_URL}/orders/${order.id}/return`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ reason: returnReason }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message || 'Failed to submit return request.');
+      }
+
+      setShowReturnModal(false);
+      setReturnReason('');
+      await fetchOrder();
+    } catch (err: any) {
+      setReturnError(err?.message || 'Something went wrong.');
+    } finally {
+      setIsReturning(false);
+    }
+  };
+
+  const getStatusBadge = (status: OrderStatus) => {
+    switch (status) {
+      case 'DELIVERED':
+        return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      case 'OUT_FOR_DELIVERY':
+        return 'bg-orange-100 text-orange-800 border-orange-200';
+      case 'SHIPPED':
+        return 'bg-purple-100 text-purple-800 border-purple-200';
+      case 'PROCESSING':
+        return 'bg-sky-100 text-sky-800 border-sky-200';
+      case 'CONFIRMED':
+        return 'bg-blue-100 text-blue-800 border-blue-200';
+      case 'RETURNED':
+        return 'bg-rose-100 text-rose-800 border-rose-200';
+      case 'REFUNDED':
+        return 'bg-neutral-100 text-neutral-800 border-neutral-200';
+      case 'CANCELLED':
+        return 'bg-red-100 text-red-800 border-red-200';
+      case 'PENDING':
+      default:
+        return 'bg-amber-100 text-amber-800 border-amber-200';
+    }
+  };
+
+  const getStepActive = (step: string, currentStatus: string) => {
     const orderRanks: Record<string, number> = {
       PENDING: 1,
       CONFIRMED: 2,
-      SHIPPED: 3,
-      DELIVERED: 4,
+      PROCESSING: 3,
+      SHIPPED: 4,
+      OUT_FOR_DELIVERY: 5,
+      DELIVERED: 6,
     };
     const currentRank = orderRanks[currentStatus] || 1;
     const stepRank = orderRanks[step] || 1;
@@ -167,7 +266,7 @@ function OrderDetailContent() {
         <button
           type="button"
           onClick={() => router.push('/account/orders')}
-          className="inline-flex items-center space-x-2 text-xs font-semibold text-[#ff4600] hover:underline"
+          className="inline-flex items-center space-x-2 text-xs font-semibold text-[#ff4600] hover:underline cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to All Orders</span>
@@ -188,6 +287,8 @@ function OrderDetailContent() {
   const shippingNum = Number(order.shippingAmount) || 0;
   const discountNum = Number(order.discountAmount) || 0;
   const totalNum = Number(order.totalAmount) || 0;
+  const canCancel = order.status === 'PENDING' || order.status === 'CONFIRMED';
+  const canReturn = order.status === 'DELIVERED';
 
   return (
     <div className="space-y-6">
@@ -211,28 +312,86 @@ function OrderDetailContent() {
                   order.status
                 )}`}
               >
-                {order.status}
+                {order.status.replace(/_/g, ' ')}
               </span>
             </div>
           </div>
 
-          <div className="text-right">
-            <span className="text-[11px] text-neutral-400 block">Placed on</span>
-            <span className="text-xs font-medium text-neutral-700">{formattedDate}</span>
+          <div className="flex items-center gap-3">
+            {canCancel && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCancelModal(true);
+                  setCancelReason('');
+                  setCancelError('');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition cursor-pointer"
+              >
+                <Ban className="w-4 h-4" />
+                <span>Cancel Order</span>
+              </button>
+            )}
+
+            {canReturn && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowReturnModal(true);
+                  setReturnReason('');
+                  setReturnError('');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Request Return</span>
+              </button>
+            )}
+
+            <div className="text-right pl-2 border-l border-neutral-100">
+              <span className="text-[11px] text-neutral-400 block">Placed on</span>
+              <span className="text-xs font-medium text-neutral-700">{formattedDate}</span>
+            </div>
           </div>
         </div>
 
+        {/* Cancellation or Return Banner */}
+        {order.status === 'CANCELLED' && (
+          <div className="mt-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+            <Ban className="w-4 h-4 shrink-0" />
+            <div>
+              <p className="font-bold">This order has been cancelled.</p>
+              {order.customerNotes && (
+                <p className="text-[11px] text-red-600 mt-0.5 whitespace-pre-line">{order.customerNotes}</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {order.status === 'RETURNED' && (
+          <div className="mt-4 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+            <RotateCcw className="w-4 h-4 shrink-0" />
+            <div>
+              <p className="font-bold">Return Requested.</p>
+              <p className="text-[11px] text-rose-600 mt-0.5">
+                Our team is reviewing your return. Courier pickup will be scheduled shortly.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Order Progress Stepper */}
-        {order.status !== 'CANCELLED' && (
+        {order.status !== 'CANCELLED' && order.status !== 'RETURNED' && order.status !== 'REFUNDED' && (
           <div className="pt-6">
-            <div className="grid grid-cols-4 gap-2 text-center text-[10px] sm:text-xs">
+            <div className="grid grid-cols-5 gap-2 text-center text-[10px] sm:text-xs">
               {[
-                { label: 'Pending', step: 'PENDING' },
+                { label: 'Placed', step: 'PENDING' },
                 { label: 'Confirmed', step: 'CONFIRMED' },
                 { label: 'Shipped', step: 'SHIPPED' },
+                { label: 'Out for Delivery', step: 'OUT_FOR_DELIVERY' },
                 { label: 'Delivered', step: 'DELIVERED' },
               ].map(({ label, step }) => {
-                const active = getStepActive(step as any, order.status);
+                const active = getStepActive(step, order.status);
                 return (
                   <div key={step} className="flex flex-col items-center">
                     <div
@@ -245,7 +404,7 @@ function OrderDetailContent() {
                       {active ? '✓' : '•'}
                     </div>
                     <span
-                      className={`font-semibold uppercase tracking-wider ${
+                      className={`font-semibold uppercase tracking-wider text-[10px] sm:text-xs ${
                         active ? 'text-neutral-900' : 'text-neutral-400'
                       }`}
                     >
@@ -276,7 +435,7 @@ function OrderDetailContent() {
                     {item.productTitle}
                   </p>
                   <div className="flex items-center space-x-2 text-xs text-neutral-400 mt-0.5">
-                    {item.variantTitle && <span>Size: {item.variantTitle}</span>}
+                    {item.variantTitle && <span>Variant: {item.variantTitle}</span>}
                     {item.sku && <span>SKU: {item.sku}</span>}
                     <span>Qty: {item.quantity}</span>
                   </div>
@@ -388,6 +547,140 @@ function OrderDetailContent() {
           </div>
         </div>
       </div>
+
+      {/* Cancel Order Modal */}
+      {showCancelModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-neutral-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between bg-red-50/50">
+              <div className="flex items-center gap-2">
+                <Ban className="w-5 h-5 text-red-600" />
+                <h3 className="font-bold text-sm text-neutral-900">
+                  Cancel Order {order.orderNumber}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                className="p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-neutral-600">
+                Are you sure you want to cancel this order? Reserved items will be released back to the store immediately.
+              </p>
+
+              {cancelError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs font-medium">
+                  {cancelError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+                  Cancellation Reason (Optional)
+                </label>
+                <textarea
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. Ordered by mistake, wrong size, changed my mind..."
+                  className="w-full text-xs p-3 border border-neutral-200 rounded-xl focus:outline-hidden focus:border-red-500 resize-none h-20"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={isCancelling}
+                  onClick={() => setShowCancelModal(false)}
+                  className="px-4 py-2 border border-neutral-200 hover:bg-neutral-50 rounded-xl text-xs font-semibold text-neutral-700 transition cursor-pointer"
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="button"
+                  disabled={isCancelling}
+                  onClick={handleConfirmCancel}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition shadow-xs disabled:opacity-50 cursor-pointer"
+                >
+                  {isCancelling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Ban className="w-3.5 h-3.5" />}
+                  <span>{isCancelling ? 'Cancelling...' : 'Confirm Cancellation'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Return Order Modal */}
+      {showReturnModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-neutral-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between bg-amber-50/50">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="w-5 h-5 text-amber-600" />
+                <h3 className="font-bold text-sm text-neutral-900">
+                  Request Return for {order.orderNumber}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReturnModal(false)}
+                className="p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-neutral-600">
+                Please describe the issue with your delivered items. Our courier / support team will verify and arrange pickup for return and refund.
+              </p>
+
+              {returnError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs font-medium">
+                  {returnError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+                  Reason for Return <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  placeholder="e.g. Size fitting issue, defective fabric, wrong item received..."
+                  className="w-full text-xs p-3 border border-neutral-200 rounded-xl focus:outline-hidden focus:border-amber-500 resize-none h-24"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={isReturning}
+                  onClick={() => setShowReturnModal(false)}
+                  className="px-4 py-2 border border-neutral-200 hover:bg-neutral-50 rounded-xl text-xs font-semibold text-neutral-700 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isReturning}
+                  onClick={handleConfirmReturn}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-xs disabled:opacity-50 cursor-pointer"
+                >
+                  {isReturning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                  <span>{isReturning ? 'Submitting...' : 'Submit Return Request'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

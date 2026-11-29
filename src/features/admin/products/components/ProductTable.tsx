@@ -78,14 +78,18 @@ export function ProductRow({
           {product.category?.name || '—'}
         </span>
       </td>
-      <td className="px-4 py-4">
-        <span className="text-xs text-neutral-600 truncate max-w-[140px] block">
-          {product.brand?.name || '—'}
-        </span>
+      <td className="px-4 py-4 text-center">
+        {product.isBestSeller ? (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+            ★ Best Seller
+          </span>
+        ) : (
+          <span className="text-xs text-neutral-300">—</span>
+        )}
       </td>
       <td className="px-4 py-4">
         <span className="text-xs font-medium text-neutral-900">
-          {product.basePrice.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
+          ৳{Number(product.basePrice).toLocaleString()}
         </span>
       </td>
       <td className="px-4 py-4">
@@ -208,8 +212,8 @@ export function ProductTable({
             <th className="px-4 py-3 text-[10px] uppercase font-semibold text-neutral-400 tracking-wider">
               Category
             </th>
-            <th className="px-4 py-3 text-[10px] uppercase font-semibold text-neutral-400 tracking-wider">
-              Brand
+            <th className="px-4 py-3 text-[10px] uppercase font-semibold text-neutral-400 tracking-wider text-center">
+              Best Seller
             </th>
             <th className="px-4 py-3 text-[10px] uppercase font-semibold text-neutral-400 tracking-wider">
               Price

@@ -1,6 +1,5 @@
 import type {
   ApiFieldError,
-  BrandOption,
   CategoryOption,
   CreateProductPayload,
   CreatedProduct,
@@ -122,17 +121,24 @@ export const adminProductService = {
     return request<CategoryOption[]>('/admin/categories?isActive=true');
   },
 
-  async listBrands(): Promise<BrandOption[]> {
-    return request<BrandOption[]>('/admin/brands?isActive=true');
-  },
-
   async getPublicSettings(): Promise<StoreSettings> {
     return request<StoreSettings>('/settings/public', {});
+  },
+
+  async getProduct(id: string): Promise<any> {
+    return request<any>(`/admin/products/${id}`);
   },
 
   async createProduct(payload: CreateProductPayload): Promise<CreatedProduct> {
     return request<CreatedProduct>('/admin/products', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateProduct(id: string, payload: Partial<CreateProductPayload>): Promise<CreatedProduct> {
+    return request<CreatedProduct>(`/admin/products/${id}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     });
   },

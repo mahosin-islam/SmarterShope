@@ -3,17 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import { Filter, X } from 'lucide-react';
 import { adminProductService } from '@/features/admin/products/services/admin-products.service';
-import type { CategoryOption, BrandOption } from '../types/product-list.types';
+import type { CategoryOption } from '../types/product-list.types';
 
 interface ProductFiltersProps {
   filters: {
     categoryId: string;
-    brandId: string;
     status: string;
   };
   onFiltersChange: (filters: {
     categoryId: string;
-    brandId: string;
     status: string;
   }) => void;
   hasActiveFilters: boolean;
@@ -29,20 +27,21 @@ export function ProductFilters({
   loading,
 }: ProductFiltersProps) {
   const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [brands, setBrands] = useState<BrandOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
-    Promise.allSettled([
-      adminProductService.listCategories(),
-      adminProductService.listBrands(),
-    ]).then(([catResult, brandResult]) => {
-      if (!isMounted) return;
-      if (catResult.status === 'fulfilled') setCategories(catResult.value);
-      if (brandResult.status === 'fulfilled') setBrands(brandResult.value);
-      setOptionsLoading(false);
-    });
+    adminProductService
+      .listCategories()
+      .then((cats) => {
+        if (!isMounted) return;
+        setCategories(cats);
+        setOptionsLoading(false);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setOptionsLoading(false);
+      });
     return () => {
       isMounted = false;
     };
@@ -61,7 +60,6 @@ export function ProductFilters({
 
   const activeCount =
     (filters.categoryId ? 1 : 0) +
-    (filters.brandId ? 1 : 0) +
     (filters.status !== 'all' ? 1 : 0);
 
   return (
@@ -92,19 +90,7 @@ export function ProductFilters({
               </option>
             ))}
           </select>
-          <select
-            value={filters.brandId}
-            onChange={(e) => onFiltersChange({ ...filters, brandId: e.target.value })}
-            disabled={loading}
-            className="rounded-lg border border-[#e8e6e3] bg-white px-3 py-2 text-[11px] text-neutral-700 focus:border-[#ff4600] focus:outline-none focus:ring-1 focus:ring-[#ff4600] disabled:cursor-not-allowed disabled:bg-neutral-50"
-          >
-            <option value="">All Brands</option>
-            {brands.map((brand) => (
-              <option key={brand.id} value={brand.id}>
-                {brand.name}
-              </option>
-            ))}
-          </select>
+
           <select
             value={filters.status}
             onChange={(e) => onFiltersChange({ ...filters, status: e.target.value })}
@@ -123,7 +109,7 @@ export function ProductFilters({
               type="button"
               onClick={onReset}
               disabled={loading}
-              className="text-xs font-semibold text-[#ff4600] hover:text-[#c2410c] underline disabled:opacity-60"
+              className="text-xs font-semibold text-[#ff4600] hover:text-[#c2410c] underline disabled:opacity-60 flex items-center"
             >
               <X className="h-3 w-3 mr-1" />
               Reset

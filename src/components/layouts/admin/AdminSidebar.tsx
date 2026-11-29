@@ -11,13 +11,11 @@ import {
   Users,
   Ticket,
   MessageSquareQuote,
-  GalleryHorizontal,
   Settings,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
   ChevronRight,
-  Headphones,
   LogOut
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/contexts/authContext';
@@ -31,8 +29,7 @@ export function AdminSidebar() {
   // Auto-expand catalog dropdown if user is on any catalog subpage
   const isCatalogRoute =
     pathname.startsWith('/admin/products') ||
-    pathname.startsWith('/admin/categories') ||
-    pathname.startsWith('/admin/brands');
+    pathname.startsWith('/admin/categories');
 
   const [catalogOpen, setCatalogOpen] = useState(true);
 
@@ -198,17 +195,6 @@ export function AdminSidebar() {
                 >
                   <span>Categories</span>
                 </Link>
-
-                {/* Brands */}
-                <Link
-                  href="/admin/brands"
-                  className={`flex items-center justify-between py-1.5 px-2 rounded-md text-xs font-medium transition ${pathname === '/admin/brands'
-                      ? 'text-[#ff4600] bg-orange-50/60 font-semibold'
-                      : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100'
-                    }`}
-                >
-                  <span>Brands</span>
-                </Link>
               </div>
             )}
           </div>
@@ -305,17 +291,6 @@ export function AdminSidebar() {
               <MessageSquareQuote className="w-4 h-4 text-neutral-600 flex-shrink-0" />
               {!collapsed && <span>Product Reviews</span>}
             </Link>
-
-            <Link
-              href="/admin/banners"
-              className={`flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition ${pathname === '/admin/banners'
-                  ? 'bg-neutral-200/60 text-neutral-900 font-semibold'
-                  : 'text-neutral-700 hover:bg-neutral-200/60 hover:text-neutral-900'
-                }`}
-            >
-              <GalleryHorizontal className="w-4 h-4 text-neutral-600 flex-shrink-0" />
-              {!collapsed && <span>Promotional Banners</span>}
-            </Link>
           </div>
         </div>
 
@@ -341,35 +316,15 @@ export function AdminSidebar() {
 
       {/* Footer Support & Logout */}
       <div className="p-3 border-t border-[#e8e6e3] bg-white flex-shrink-0 space-y-2">
-        {!collapsed && (
-          <div className="p-2.5 rounded-lg bg-neutral-50 border border-neutral-100 text-[11px] text-neutral-600">
-            <div className="flex items-center justify-between mb-1">
-              <span className="font-semibold text-neutral-900">Store Status</span>
-              <span className="text-[10px] font-bold text-emerald-600">● 99.98%</span>
-            </div>
-            <p className="text-[10px] text-neutral-400 leading-tight">
-              All regional fulfillment hubs operational
-            </p>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-1">
-          <button
-            type="button"
-            className="flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition"
-          >
-            <Headphones className="w-4 h-4 text-neutral-500" />
-            {!collapsed && <span>Atelier Support</span>}
-          </button>
-          <button
-            type="button"
-            onClick={logout}
-            className="p-2 text-neutral-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-            title="Log Out"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={logout}
+          className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium text-neutral-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+          title="Log Out"
+        >
+          <LogOut className="w-4 h-4" />
+          {!collapsed && <span>Log Out</span>}
+        </button>
       </div>
     </aside>
   );
