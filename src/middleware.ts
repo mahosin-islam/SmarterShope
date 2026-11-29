@@ -29,11 +29,11 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  // ── Protect /account/* ───────────────────────────────────────────────────
-  if (pathname.startsWith('/account')) {
+  // ── Protect /account/* (except /account/wishlist) ─────────────────────────
+  if (pathname.startsWith('/account') && !pathname.startsWith('/account/wishlist')) {
     if (!authPresent) {
-      // Not logged in — redirect to home (user can open auth modal from Navbar)
-      return NextResponse.redirect(new URL('/', req.url));
+      // Not logged in — redirect to login page
+      return NextResponse.redirect(new URL('/login', req.url));
     }
   }
 

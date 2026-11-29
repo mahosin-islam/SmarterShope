@@ -26,7 +26,7 @@ export default function HomePage() {
         {/* 3. Hero Section */}
         <HeroSection />
 
-    
+
 
         {/* 5. Featured Categories Section */}
         <Suspense fallback={<CuratedArchivesSkeleton />}>

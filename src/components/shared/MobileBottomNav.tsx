@@ -4,9 +4,13 @@ import React, { Suspense, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Store, LayoutGrid, Heart, User } from 'lucide-react';
+import { useAuth } from '@/features/auth/contexts/authContext';
+import { useAuthModal } from '@/features/auth/contexts/authModal.context';
 
 function MobileNavContent() {
   const pathname = usePathname() || '';
+  const { user } = useAuth();
+  const { openAuthModal } = useAuthModal();
   const [wishlistCount, setWishlistCount] = useState(0);
 
   useEffect(() => {
@@ -40,7 +44,18 @@ function MobileNavContent() {
       badge: wishlistCount > 0 ? wishlistCount : undefined,
       match: (p: string) => p.includes('wishlist'),
     },
-    { label: 'ACCOUNT', href: '/account', icon: User, match: (p: string) => p.startsWith('/account') },
+    {
+      label: 'ACCOUNT',
+      href: user ? '/account/dashboard' : '#',
+      icon: User,
+      match: (p: string) => p.startsWith('/account') && !p.includes('wishlist'),
+      onClick: (e: React.MouseEvent) => {
+        if (!user) {
+          e.preventDefault();
+          openAuthModal('login');
+        }
+      },
+    },
   ];
 
   return (
@@ -53,6 +68,7 @@ function MobileNavContent() {
           <Link
             key={item.label}
             href={item.href}
+            onClick={item.onClick}
             className={`relative flex flex-col items-center justify-center py-1 px-2 text-[9px] font-bold tracking-wider transition-colors ${
               isActive ? 'text-[#ff4600]' : 'text-neutral-500 hover:text-neutral-900'
             }`}

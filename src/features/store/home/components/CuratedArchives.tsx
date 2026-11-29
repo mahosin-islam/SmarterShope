@@ -70,7 +70,7 @@ export const CuratedArchives: React.FC = () => {
         </div>
 
         {/* Carousel Container with Left/Right Buttons */}
-        <div className="relative group">
+        <div className="">
           {/* Left Arrow Button (Visible on desktop/larger screens) */}
           <button
             type="button"

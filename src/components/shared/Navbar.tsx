@@ -422,11 +422,11 @@ export const Navbar: React.FC = () => {
             <Search className="w-5 h-5 stroke-[1.8]" />
           </button>
 
-          {/* Wishlist Icon */}
+          {/* Wishlist Icon (Hidden on mobile < md since it is accessible from MobileBottomNav) */}
           {user ? (
             <Link
               href="/account/wishlist"
-              className="relative p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors"
+              className="hidden md:flex relative p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors"
               aria-label="Wishlist"
             >
               <Heart className="w-5 h-5 stroke-[1.8]" />
@@ -440,7 +440,7 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="relative p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors focus:outline-none"
+              className="hidden md:flex relative p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors focus:outline-none"
               aria-label="Wishlist (sign in required)"
             >
               <Heart className="w-5 h-5 stroke-[1.8]" />
@@ -461,12 +461,12 @@ export const Navbar: React.FC = () => {
             )}
           </Link>
 
-          {/* User Auth Profile Area */}
+          {/* User Auth Profile Area (Hidden on mobile < md to prevent right-overflow; mobile uses MobileBottomNav & Drawer) */}
           {isLoading ? (
-            <div className="w-8 h-8 rounded-full bg-gray-200 animate-pulse ml-1" />
+            <div className="hidden md:block w-8 h-8 rounded-full bg-gray-200 animate-pulse ml-1" />
           ) : user ? (
             /* Authenticated profile dropdown */
-            <div className="relative ml-1">
+            <div className="relative ml-1 hidden md:block">
               <button
                 type="button"
                 onClick={() => setProfileDropdownOpen((v) => !v)}
@@ -533,7 +533,7 @@ export const Navbar: React.FC = () => {
             </div>
           ) : (
             /* Guest Login / Register */
-            <div className="flex items-center gap-1.5 ml-1">
+            <div className="hidden md:flex items-center gap-1.5 ml-1">
               {googleAccounts.length > 0 && (
                 <div className="hidden xl:flex items-center gap-1">
                   {googleAccounts.slice(0, 1).map((acct) => (
