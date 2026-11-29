@@ -30,7 +30,7 @@ export const BestSellers: React.FC = () => {
         if (featured && featured.length > 0) {
           setProducts(featured.slice(0, 6));
         } else {
-          const res = await storeService.getProducts({ limit: 6 });
+          const res = await storeService.getProducts({ limit: 2 });
           setProducts(res.products || []);
         }
       } catch {
