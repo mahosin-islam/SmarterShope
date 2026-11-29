@@ -328,9 +328,9 @@ export const Navbar: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-[#e8e6e3] shadow-xs">
       {/* Primary Header Row */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 lg:gap-4 w-full">
         {/* Left Section: Mobile Menu Toggle, Logo & Left-Aligned Navigation Links */}
-        <div className="flex items-center gap-5 lg:gap-8 shrink-0">
+        <div className="flex items-center gap-3 sm:gap-4 lg:gap-8 shrink-0">
           {/* Hamburger toggle visible ONLY on mobile (< md) */}
           <button
             type="button"
@@ -347,13 +347,13 @@ export const Navbar: React.FC = () => {
 
           {/* Modora Atelier Logo */}
           <Link href="/" className="flex items-center shrink-0">
-            <span className="font-editorial text-2xl sm:text-3xl tracking-tight text-[#ff4600] font-bold">
+            <span className="font-editorial text-2xl lg:text-3xl tracking-tight text-[#ff4600] font-bold">
               MODORA
             </span>
           </Link>
 
-          {/* Desktop Nav Links (Shop All, Categories, About, Contact) - Cleanly Aligned Next to Logo */}
-          <nav className="hidden md:flex items-center space-x-5 lg:space-x-7 text-xs uppercase tracking-wider font-semibold text-neutral-700">
+          {/* Desktop Nav Links (Shop All, Categories, About, Contact) */}
+          <nav className="hidden md:flex items-center space-x-3.5 lg:space-x-6 text-[11px] lg:text-xs uppercase tracking-wider font-semibold text-neutral-700">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
@@ -367,11 +367,11 @@ export const Navbar: React.FC = () => {
         </div>
 
         {/* Right Section: Desktop Inline Search Input + Action Icons */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Desktop Inline Search Bar (Sitting inside navbar, medium width, no separate row) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-3 shrink-0">
+          {/* Desktop Inline Search Bar (Responsive width: w-32 on md, w-48 on lg, w-64 on xl) */}
           <div ref={desktopSearchRef} className="relative hidden md:block">
             <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-              <Search className="absolute left-3.5 w-3.5 h-3.5 text-neutral-400 pointer-events-none" />
+              <Search className="absolute left-3 w-3.5 h-3.5 text-neutral-400 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
@@ -380,10 +380,10 @@ export const Navbar: React.FC = () => {
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search garments, shoes..."
-                className="w-48 lg:w-60 xl:w-72 pl-9 pr-8 py-1.5 text-xs bg-neutral-50 hover:bg-neutral-100/70 focus:bg-white border border-neutral-200 focus:border-[#ff4600] focus:ring-1 focus:ring-[#ff4600] rounded-full outline-none transition-all placeholder:text-neutral-400 text-neutral-800 shadow-2xs"
+                className="w-32 lg:w-48 xl:w-64 pl-8 pr-7 py-1.5 text-xs bg-neutral-50 hover:bg-neutral-100/70 focus:bg-white border border-neutral-200 focus:border-[#ff4600] focus:ring-1 focus:ring-[#ff4600] rounded-full outline-none transition-all placeholder:text-neutral-400 text-neutral-800 shadow-2xs"
               />
               {isSearching ? (
-                <Loader2 className="absolute right-3 w-3.5 h-3.5 text-neutral-400 animate-spin" />
+                <Loader2 className="absolute right-2.5 w-3.5 h-3.5 text-neutral-400 animate-spin" />
               ) : searchQuery ? (
                 <button
                   type="button"
@@ -422,11 +422,11 @@ export const Navbar: React.FC = () => {
             <Search className="w-5 h-5 stroke-[1.8]" />
           </button>
 
-          {/* Wishlist Icon (Hidden on mobile < md since it is accessible from MobileBottomNav) */}
+          {/* Wishlist Icon (Hidden on mobile < md since it is in MobileBottomNav) */}
           {user ? (
             <Link
               href="/account/wishlist"
-              className="hidden md:flex relative p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors"
+              className="hidden md:flex relative p-1.5 lg:p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors"
               aria-label="Wishlist"
             >
               <Heart className="w-5 h-5 stroke-[1.8]" />
@@ -440,7 +440,7 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="hidden md:flex relative p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors focus:outline-none"
+              className="hidden md:flex relative p-1.5 lg:p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors focus:outline-none"
               aria-label="Wishlist (sign in required)"
             >
               <Heart className="w-5 h-5 stroke-[1.8]" />
@@ -450,7 +450,7 @@ export const Navbar: React.FC = () => {
           {/* Cart Icon */}
           <Link
             href="/cart"
-            className="relative p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors"
+            className="relative p-1.5 lg:p-2 text-neutral-800 hover:text-[#ff4600] hover:bg-neutral-50 rounded-full transition-colors"
             aria-label="Cart"
           >
             <ShoppingCart className="w-5 h-5 stroke-[1.8]" />
@@ -461,12 +461,12 @@ export const Navbar: React.FC = () => {
             )}
           </Link>
 
-          {/* User Auth Profile Area (Hidden on mobile < md to prevent right-overflow; mobile uses MobileBottomNav & Drawer) */}
+          {/* User Auth Profile Area (Desktop >= md) */}
           {isLoading ? (
-            <div className="hidden md:block w-8 h-8 rounded-full bg-gray-200 animate-pulse ml-1" />
+            <div className="hidden md:block w-8 h-8 rounded-full bg-gray-200 animate-pulse ml-0.5" />
           ) : user ? (
             /* Authenticated profile dropdown */
-            <div className="relative ml-1 hidden md:block">
+            <div className="relative ml-0.5 hidden md:block">
               <button
                 type="button"
                 onClick={() => setProfileDropdownOpen((v) => !v)}
@@ -475,10 +475,10 @@ export const Navbar: React.FC = () => {
                 aria-expanded={profileDropdownOpen}
               >
                 <User className="w-4 h-4 stroke-[2]" />
-                <span className="hidden sm:block text-xs font-medium max-w-[80px] truncate">
+                <span className="hidden xl:block text-xs font-medium max-w-[80px] truncate">
                   {displayName}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 stroke-[2]" />
+                <ChevronDown className="w-3.5 h-3.5 stroke-[2] hidden sm:block" />
               </button>
 
               {/* Profile Dropdown */}
@@ -532,10 +532,10 @@ export const Navbar: React.FC = () => {
               )}
             </div>
           ) : (
-            /* Guest Login / Register */
-            <div className="hidden md:flex items-center gap-1.5 ml-1">
+            /* Guest Login Button with User Icon */
+            <div className="hidden md:flex items-center gap-1.5 ml-0.5">
               {googleAccounts.length > 0 && (
-                <div className="hidden xl:flex items-center gap-1">
+                <div className="hidden 2xl:flex items-center gap-1">
                   {googleAccounts.slice(0, 1).map((acct) => (
                     <button
                       key={acct.email}
@@ -559,16 +559,11 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openAuthModal('login')}
-                className="text-xs font-semibold uppercase tracking-wider text-neutral-700 hover:text-[#ff4600] px-2.5 py-1.5 rounded-lg hover:bg-[#fff3ec] transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#ff4600] text-[#ff4600] hover:bg-[#ff4600] hover:text-white transition-all text-xs font-bold tracking-wider uppercase shadow-2xs whitespace-nowrap"
+                aria-label="Sign in"
               >
-                Login
-              </button>
-              <button
-                type="button"
-                onClick={() => openAuthModal('register')}
-                className="hidden sm:inline-flex text-xs font-semibold uppercase tracking-wider text-white bg-[#ff4600] hover:bg-[#e03e00] px-3 py-1.5 rounded-lg transition-colors"
-              >
-                Register
+                <User className="w-3.5 h-3.5 stroke-[2]" />
+                <span>Login</span>
               </button>
             </div>
           )}

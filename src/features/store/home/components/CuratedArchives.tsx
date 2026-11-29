@@ -70,12 +70,12 @@ export const CuratedArchives: React.FC = () => {
         </div>
 
         {/* Carousel Container with Left/Right Buttons */}
-        <div className="">
+        <div className="relative group">
           {/* Left Arrow Button (Visible on desktop/larger screens) */}
           <button
             type="button"
             onClick={handleScrollLeft}
-            className="hidden md:flex absolute -left-3 lg:-left-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white border border-neutral-200 text-neutral-700 hover:text-[#ff4600] hover:border-[#ff4600] shadow-md items-center justify-center transition-all focus:outline-none"
+            className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs border border-neutral-200 text-neutral-700 hover:text-[#ff4600] hover:border-[#ff4600] shadow-md items-center justify-center transition-all focus:outline-none"
             aria-label="Scroll categories left"
           >
             <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
@@ -115,7 +115,7 @@ export const CuratedArchives: React.FC = () => {
           <button
             type="button"
             onClick={handleScrollRight}
-            className="hidden md:flex absolute -right-3 lg:-right-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white border border-neutral-200 text-neutral-700 hover:text-[#ff4600] hover:border-[#ff4600] shadow-md items-center justify-center transition-all focus:outline-none"
+            className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs border border-neutral-200 text-neutral-700 hover:text-[#ff4600] hover:border-[#ff4600] shadow-md items-center justify-center transition-all focus:outline-none"
             aria-label="Scroll categories right"
           >
             <ChevronRight className="w-4 h-4 stroke-[2.5]" />

@@ -15,7 +15,7 @@ import { MobileBottomNav } from '@/components/shared/MobileBottomNav';
 
 export default function HomePage() {
   return (
-    <div className="">
+    <div className="overflow-x-hidden w-full min-h-screen flex flex-col">
       {/* 1. Top Announcement Ribbon */}
       <AnnouncementBar />
 

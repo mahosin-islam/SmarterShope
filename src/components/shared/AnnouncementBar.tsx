@@ -108,7 +108,7 @@ export const AnnouncementBar: React.FC = () => {
         </div>
 
         {/* Continuous Smooth Scrolling Marquee Track (Right-to-Left Infinite Scroll) */}
-        <div className="flex-1 overflow-hidden relative h-full flex items-center">
+        <div className="flex-1 min-w-0 overflow-hidden relative h-full flex items-center">
           {/* Subtle Left Fade Gradient */}
           <div className="absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-[#ff4600] to-transparent z-10 pointer-events-none" />
 
