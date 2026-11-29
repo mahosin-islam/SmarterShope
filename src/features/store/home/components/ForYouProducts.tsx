@@ -28,9 +28,9 @@ export const ForYouProducts: React.FC = () => {
         // Fetch new arrivals or latest active products
         const arrivals = await storeService.getNewArrivals();
         if (arrivals && arrivals.length > 0) {
-          setProducts(arrivals.slice(0, 8));
+          setProducts(arrivals);
         } else {
-          const res = await storeService.getProducts({ limit: 8 });
+          const res = await storeService.getProducts({ limit: 12 });
           setProducts(res.products || []);
         }
       } catch {

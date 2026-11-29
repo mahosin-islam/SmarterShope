@@ -25,16 +25,11 @@ export const BestSellers: React.FC = () => {
     async function loadBestSellers() {
       try {
         setLoading(true);
-        // Fetch featured or latest active products
-        const featured = await storeService.getFeaturedProducts();
-        if (featured && featured.length > 0) {
-          setProducts(featured.slice(0, 6));
-        } else {
-          const res = await storeService.getProducts({ limit: 2 });
-          setProducts(res.products || []);
-        }
+        // Fetch strictly products marked as isBestSeller in admin (no limit cut-off)
+        const bestSellers = await storeService.getBestSellerProducts();
+        setProducts(bestSellers || []);
       } catch {
-        // Fallback
+        setProducts([]);
       } finally {
         setLoading(false);
       }
@@ -60,7 +55,7 @@ export const BestSellers: React.FC = () => {
           </h2>
 
           <Link
-            href="/products"
+            href="/products?bestSeller=true"
             className="text-xs font-bold text-[#ff4600] hover:text-[#e03e00] tracking-wider uppercase transition-colors"
           >
             View All Products &rarr;

@@ -30,6 +30,8 @@ export interface StoreProduct {
   reviewCount: number;
   imageUrl: string;
   badge?: ProductBadge;
+  isBestSeller?: boolean;
+  isFeatured?: boolean;
   hasVariants?: boolean;
   colorOptionsCount?: number;
 }

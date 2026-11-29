@@ -13,6 +13,7 @@ export interface ProductFilters {
   sortBy?: 'createdAt' | 'basePrice' | 'title';
   sortOrder?: 'asc' | 'desc';
   featured?: boolean;
+  bestSeller?: boolean;
 }
 
 export interface ProductPaginationMeta {
@@ -49,6 +50,7 @@ export interface BackendProduct {
   comparePrice?: number | string | null;
   stock?: number;
   isFeatured?: boolean;
+  isBestSeller?: boolean;
   category?: { id?: string; name: string; slug: string } | null;
   brand?: { id?: string; name: string; slug: string; logoUrl?: string | null } | null;
   images?: Array<{ id?: string; url: string; altText?: string | null; isThumbnail?: boolean }>;
@@ -84,6 +86,8 @@ export function mapBackendProductToStoreProduct(p: BackendProduct): StoreProduct
   if (comparePrice && comparePrice > basePrice) {
     const discount = Math.round(((comparePrice - basePrice) / comparePrice) * 100);
     badge = { text: `-${discount}%`, variant: 'discount' };
+  } else if (p.isBestSeller) {
+    badge = { text: 'BEST SELLER', variant: 'new' };
   } else if (p.isFeatured) {
     badge = { text: 'FEATURED', variant: 'new' };
   }
@@ -102,16 +106,18 @@ export function mapBackendProductToStoreProduct(p: BackendProduct): StoreProduct
     reviewCount: 18,
     imageUrl,
     badge,
+    isBestSeller: Boolean(p.isBestSeller),
+    isFeatured: Boolean(p.isFeatured),
     hasVariants: Boolean(p.variants && p.variants.length > 0),
     colorOptionsCount: p.variants?.length || undefined,
   };
 }
 
-/** Shared fetch helper — ISR cache: revalidate every 5 minutes */
+/** Shared fetch helper — ISR cache: revalidate every 10 seconds */
 async function apiFetch<T>(path: string): Promise<T | null> {
   try {
     const res = await fetch(`${API_URL}${path}`, {
-      next: { revalidate: 300 }, // 5-minute ISR — no blocking, no demo data needed
+      next: { revalidate: 10 },
     });
     if (!res.ok) return null;
     const json = await res.json();
@@ -149,17 +155,18 @@ export const storeService = {
     return apiFetch<BackendCategory>(`/categories/${slug}`);
   },
 
-  /** Featured products from DB. Returns only real products (no demo data). */
+  /** Best seller products from DB. Returns strictly products marked with isBestSeller=true. */
+  async getBestSellerProducts(): Promise<StoreProduct[]> {
+    const raw = await apiFetch<BackendProduct[]>('/products?bestSeller=true&limit=100');
+    if (!raw || raw.length === 0) return [];
+    return raw.map(mapBackendProductToStoreProduct);
+  },
+
+  /** Featured products from DB. Returns only products with isFeatured=true. */
   async getFeaturedProducts(): Promise<StoreProduct[]> {
-    // Try isFeatured=true first, fallback to latest if none marked
-    const featured = await apiFetch<BackendProduct[]>('/products?featured=true&limit=8');
+    const featured = await apiFetch<BackendProduct[]>('/products?featured=true&limit=100');
     if (featured && featured.length > 0) {
       return featured.map(mapBackendProductToStoreProduct);
-    }
-    // If nothing flagged as featured, return latest active products
-    const latest = await apiFetch<BackendProduct[]>('/products?limit=8');
-    if (latest && latest.length > 0) {
-      return latest.map(mapBackendProductToStoreProduct);
     }
     return [];
   },
@@ -167,7 +174,7 @@ export const storeService = {
   /** New arrivals (sorted by newest). Returns only real products. */
   async getNewArrivals(): Promise<StoreProduct[]> {
     const raw = await apiFetch<BackendProduct[]>(
-      '/products?sortBy=createdAt&sortOrder=desc&limit=8'
+      '/products?sortBy=createdAt&sortOrder=desc&limit=100'
     );
     if (!raw || raw.length === 0) return [];
     return raw.map(mapBackendProductToStoreProduct);
@@ -185,13 +192,14 @@ export const storeService = {
     if (filters.maxPrice !== undefined) params.set('maxPrice', String(filters.maxPrice));
     if (filters.sortBy) params.set('sortBy', filters.sortBy);
     if (filters.sortOrder) params.set('sortOrder', filters.sortOrder);
-    if (filters.featured) params.set('featured', 'true');
+    if (filters.featured !== undefined) params.set('featured', String(filters.featured));
+    if (filters.bestSeller !== undefined) params.set('bestSeller', String(filters.bestSeller));
 
     const query = params.toString() ? `?${params.toString()}` : '';
 
     try {
       const res = await fetch(`${API_URL}/products${query}`, {
-        next: { revalidate: 300 },
+        next: { revalidate: 10 },
       });
       if (res.ok) {
         const json = await res.json();
