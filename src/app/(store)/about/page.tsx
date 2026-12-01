@@ -29,9 +29,7 @@ export default function AboutPage() {
           </div>
 
           <div className="relative z-10 max-w-4xl mx-auto text-center">
-            <span className="text-[11px] font-bold tracking-widest uppercase text-[#ff4600] block mb-3">
-              THE MODORA HERITAGE
-            </span>
+
             <h1 className="font-editorial text-4xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 leading-tight">
               Quiet Authority.<br />Enduring Form.
             </h1>
