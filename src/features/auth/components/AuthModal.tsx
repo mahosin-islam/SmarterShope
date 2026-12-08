@@ -4,10 +4,24 @@
 // Opens as a popup overlay over the landing page (like Daraz.com).
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { X, Eye, EyeOff } from 'lucide-react';
+import { X, Eye, EyeOff, ShieldAlert, User } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/features/auth/contexts/authContext';
 import { useAuthModal, type AuthModalTab } from '@/features/auth/contexts/authModal.context';
+
+// ─── Quick Demo Credentials ───────────────────────────────────────────────────
+const DEMO_ACCOUNTS = {
+  customer: {
+    email: 'customar@gmail.com',
+    password: 'Customar!23',
+  },
+  admin: {
+    email: 'admin@gmail.com',
+    password: 'Admin!23',
+  },
+} as const;
+
+type DemoRole = keyof typeof DEMO_ACCOUNTS;
 
 // ─── Validation helpers ───────────────────────────────────────────────────────
 function isValidEmail(value: string): boolean {
@@ -29,23 +43,49 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [demoLoading, setDemoLoading] = useState<DemoRole | null>(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
+  const isBusy = isSubmitting || demoLoading !== null || isGoogleLoading;
+
   const handleGoogleLogin = useCallback(() => {
-    if (isSubmitting || isGoogleLoading) return;
+    if (isBusy) return;
     setIsGoogleLoading(true);
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
     // Navigate to backend OAuth initiation endpoint
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = `${apiUrl}/auth/google`;
-  }, [isSubmitting, isGoogleLoading]);
+  }, [isBusy]);
 
   const emailRef = useRef<HTMLInputElement>(null);
   useEffect(() => { emailRef.current?.focus(); }, []);
 
+  const handleDemoLogin = useCallback(
+    async (role: DemoRole) => {
+      if (isBusy) return;
+      const creds = DEMO_ACCOUNTS[role];
+      setError('');
+      setEmail(creds.email);
+      setPassword(creds.password);
+      setDemoLoading(role);
+
+      try {
+        await login({ email: creds.email, password: creds.password });
+        onSuccess?.();
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Login failed. Please try again.';
+        setError(message);
+      } finally {
+        setDemoLoading(null);
+      }
+    },
+    [isBusy, login, onSuccess],
+  );
+
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
+      if (isBusy) return;
       setError('');
 
       if (!email.trim()) { setError('Please enter your email.'); return; }
@@ -63,11 +103,39 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
         setIsSubmitting(false);
       }
     },
-    [email, password, login, onSuccess],
+    [email, password, isBusy, login, onSuccess],
   );
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-3">
+      {/* Quick Demo Access */}
+      <div className="bg-slate-50/90 border border-gray-200/80 rounded-2xl px-3.5 py-2.5">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+          Quick Demo Access
+        </p>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => void handleDemoLogin('customer')}
+            disabled={isBusy}
+            className="flex items-center justify-center gap-2 py-2 px-3 bg-white border border-blue-200/80 hover:border-blue-400 hover:bg-blue-50/50 rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-sm font-semibold text-gray-800 disabled:opacity-60 disabled:cursor-not-allowed transition"
+          >
+            <User className="w-4 h-4 text-blue-500 shrink-0" />
+            <span>{demoLoading === 'customer' ? 'Logging in…' : 'Customer'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleDemoLogin('admin')}
+            disabled={isBusy}
+            className="flex items-center justify-center gap-2 py-2 px-3 bg-white border border-amber-200/80 hover:border-amber-400 hover:bg-amber-50/50 rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-sm font-semibold text-gray-800 disabled:opacity-60 disabled:cursor-not-allowed transition"
+          >
+            <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>{demoLoading === 'admin' ? 'Logging in…' : 'Admin'}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Email / Phone */}
       <div>
         <label htmlFor="login-email" className="sr-only">Email</label>
@@ -79,8 +147,8 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Please enter your Phone or Email"
-          disabled={isSubmitting}
-          className="w-full px-4 py-3.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ff4600] focus:border-transparent placeholder:text-gray-400 disabled:opacity-60 transition"
+          disabled={isBusy}
+          className="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ff4600] focus:border-transparent placeholder:text-gray-400 disabled:opacity-60 transition"
         />
       </div>
 
@@ -94,16 +162,16 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Please enter your password"
-          disabled={isSubmitting}
-          className="w-full px-4 py-3.5 pr-12 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ff4600] focus:border-transparent placeholder:text-gray-400 disabled:opacity-60 transition"
+          disabled={isBusy}
+          className="w-full px-4 py-2.5 pr-11 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ff4600] focus:border-transparent placeholder:text-gray-400 disabled:opacity-60 transition"
         />
         <button
           type="button"
           onClick={() => setShowPassword((v) => !v)}
-          className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
           aria-label={showPassword ? 'Hide password' : 'Show password'}
         >
-          {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
       </div>
 
@@ -111,7 +179,7 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
       <div className="flex justify-end">
         <button
           type="button"
-          className="text-sm text-gray-500 hover:text-[#ff4600] transition-colors"
+          className="text-xs text-gray-500 hover:text-[#ff4600] transition-colors"
           onClick={() => {
             onSuccess?.();
             router.push('/forgot-password');
@@ -123,7 +191,7 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
 
       {/* Error */}
       {error && (
-        <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+        <p role="alert" className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
           {error}
         </p>
       )}
@@ -131,10 +199,10 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
       {/* Submit */}
       <button
         type="submit"
-        disabled={isSubmitting}
-        className="w-full py-3.5 bg-[#ff4600] hover:bg-[#e03e00] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-sm uppercase tracking-widest rounded-xl transition-colors"
+        disabled={isBusy}
+        className="w-full py-3 bg-[#ff4600] hover:bg-[#e03e00] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-sm uppercase tracking-widest rounded-xl transition-colors"
       >
-        {isSubmitting ? 'Logging in…' : 'LOGIN'}
+        {isSubmitting || demoLoading ? 'Logging in…' : 'LOGIN'}
       </button>
 
       {/* Switch to register */}
@@ -150,26 +218,26 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
       </p>
 
       {/* Social divider */}
-      <div className="relative my-4">
+      <div className="relative my-2.5">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-gray-200" />
         </div>
         <div className="relative flex justify-center">
-          <span className="px-3 bg-white text-sm text-gray-400">Or, login with</span>
+          <span className="px-3 bg-white text-xs text-gray-400">Or, login with</span>
         </div>
       </div>
 
       {/* Social buttons */}
-      <div className="flex items-center justify-center gap-6">
+      <div className="flex items-center justify-center gap-4">
         <button
           type="button"
           onClick={handleGoogleLogin}
-          disabled={isSubmitting || isGoogleLoading}
-          className="flex items-center gap-2 px-5 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition text-sm font-medium text-gray-700 disabled:opacity-50"
+          disabled={isBusy}
+          className="flex items-center gap-2 px-5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition text-sm font-medium text-gray-700 disabled:opacity-50"
           aria-label="Continue with Google"
         >
           {/* Google G logo */}
-          <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+          <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
             <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
             <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
@@ -179,11 +247,11 @@ export function LoginForm({ onSwitch, onSuccess }: LoginFormProps) {
         </button>
         <button
           type="button"
-          className="flex items-center gap-2 px-5 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition text-sm font-medium text-gray-700"
+          className="flex items-center gap-2 px-5 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition text-sm font-medium text-gray-700"
           aria-label="Login with Facebook (coming soon)"
         >
           {/* Facebook logo */}
-          <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true" fill="#1877F2">
+          <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true" fill="#1877F2">
             <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
           </svg>
           Facebook
@@ -254,10 +322,10 @@ export function RegisterForm({ onSwitch, onSuccess }: RegisterFormProps) {
   );
 
   const inputClass =
-    'w-full px-4 py-3.5 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ff4600] focus:border-transparent placeholder:text-gray-400 disabled:opacity-60 transition';
+    'w-full px-4 py-3 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ff4600] focus:border-transparent placeholder:text-gray-400 disabled:opacity-60 transition';
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
+    <form onSubmit={handleSubmit} noValidate className="space-y-3">
       {/* Full Name */}
       <div>
         <label htmlFor="reg-name" className="sr-only">Full Name</label>
@@ -300,21 +368,21 @@ export function RegisterForm({ onSwitch, onSuccess }: RegisterFormProps) {
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Password (min. 8 characters)"
           disabled={isSubmitting}
-          className={`${inputClass} pr-12`}
+          className={`${inputClass} pr-11`}
         />
         <button
           type="button"
           onClick={() => setShowPassword((v) => !v)}
-          className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
           aria-label={showPassword ? 'Hide password' : 'Show password'}
         >
-          {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
       </div>
 
       {/* Error */}
       {error && (
-        <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+        <p role="alert" className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
           {error}
         </p>
       )}
@@ -323,7 +391,7 @@ export function RegisterForm({ onSwitch, onSuccess }: RegisterFormProps) {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="w-full py-3.5 bg-[#ff4600] hover:bg-[#e03e00] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-sm uppercase tracking-widest rounded-xl transition-colors"
+        className="w-full py-3 bg-[#ff4600] hover:bg-[#e03e00] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-sm uppercase tracking-widest rounded-xl transition-colors"
       >
         {isSubmitting ? 'Creating account…' : 'CREATE ACCOUNT'}
       </button>
@@ -341,12 +409,12 @@ export function RegisterForm({ onSwitch, onSuccess }: RegisterFormProps) {
       </p>
 
       {/* Social divider */}
-      <div className="relative my-3">
+      <div className="relative my-2.5">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-gray-200" />
         </div>
         <div className="relative flex justify-center">
-          <span className="px-3 bg-white text-sm text-gray-400">Or, sign up with</span>
+          <span className="px-3 bg-white text-xs text-gray-400">Or, sign up with</span>
         </div>
       </div>
 
@@ -356,10 +424,10 @@ export function RegisterForm({ onSwitch, onSuccess }: RegisterFormProps) {
           type="button"
           onClick={handleGoogleLogin}
           disabled={isSubmitting || isGoogleLoading}
-          className="flex items-center gap-2 px-6 py-2.5 border border-gray-200 rounded-xl hover:bg-gray-50 transition text-sm font-medium text-gray-700 disabled:opacity-50"
+          className="flex items-center gap-2 px-6 py-2 border border-gray-200 rounded-xl hover:bg-gray-50 transition text-sm font-medium text-gray-700 disabled:opacity-50"
           aria-label="Continue with Google"
         >
-          <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+          <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
             <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
             <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
@@ -426,34 +494,34 @@ export function AuthModal() {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
     >
       {/* Modal card */}
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
+      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
         {/* Close button */}
         <button
           type="button"
           onClick={closeAuthModal}
-          className="absolute top-4 right-4 z-10 p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition focus:outline-none"
+          className="absolute top-3.5 right-3.5 z-10 p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition focus:outline-none"
           aria-label="Close modal"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="px-8 pt-8 pb-8">
+        <div className="px-7 pt-5 pb-6">
           {/* Brand */}
-          <p className="font-editorial text-2xl font-bold text-[#ff4600] tracking-tight text-center mb-1">
+          <p className="font-editorial text-2xl font-bold text-[#ff4600] tracking-tight text-center mb-0.5">
             MODORA
           </p>
-          <p className="text-center text-xs text-gray-400 mb-6 uppercase tracking-widest">
+          <p className="text-center text-[11px] text-gray-400 mb-4 uppercase tracking-widest">
             Minimalist European Luxury
           </p>
 
           {/* Tabs */}
-          <div className="flex border-b border-gray-200 mb-6">
+          <div className="flex border-b border-gray-200 mb-4">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
                 onClick={() => switchTab(tab.key)}
-                className={`flex-1 pb-3 text-sm font-semibold transition-colors focus:outline-none ${
+                className={`flex-1 pb-2.5 text-sm font-semibold transition-colors focus:outline-none ${
                   activeTab === tab.key
                     ? 'border-b-2 border-[#ff4600] text-[#ff4600]'
                     : 'text-gray-400 hover:text-gray-600'
