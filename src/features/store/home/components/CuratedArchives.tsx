@@ -1,11 +1,7 @@
-'use client';
-
-import React, { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import React from 'react';
+import { cacheLife, cacheTag } from 'next/cache';
 import { storeService } from '@/features/store/services/store.service';
-import type { CategoryItem } from '@/types/store';
+import { CuratedArchivesCarousel } from './CuratedArchivesCarousel';
 
 export const CuratedArchivesSkeleton: React.FC = () => (
   <div className="py-8 sm:py-10 bg-white max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 animate-pulse">
@@ -22,38 +18,15 @@ export const CuratedArchivesSkeleton: React.FC = () => (
   </div>
 );
 
-export const CuratedArchives: React.FC = () => {
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+async function getCachedCategories() {
+  'use cache';
+  cacheLife({ stale: 300, revalidate: 30, expire: 3600 });
+  cacheTag('storefront', 'categories');
+  return storeService.getCategories();
+}
 
-  // Load categories directly on mount with real-time updates
-  useEffect(() => {
-    async function fetchCategories() {
-      try {
-        setLoading(true);
-        const data = await storeService.getCategories();
-        setCategories(data || []);
-      } catch {
-        // Fallback
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchCategories();
-  }, []);
-
-  const handleScrollLeft = () => {
-    scrollContainerRef.current?.scrollBy({ left: -260, behavior: 'smooth' });
-  };
-
-  const handleScrollRight = () => {
-    scrollContainerRef.current?.scrollBy({ left: 260, behavior: 'smooth' });
-  };
-
-  if (loading) {
-    return <CuratedArchivesSkeleton />;
-  }
+export async function CuratedArchives() {
+  const categories = await getCachedCategories();
 
   if (!categories || categories.length === 0) {
     return null;
@@ -69,59 +42,9 @@ export const CuratedArchives: React.FC = () => {
           </h2>
         </div>
 
-        {/* Carousel Container with Left/Right Buttons */}
-        <div className="relative">
-          {/* Left Arrow Button (Visible on desktop/larger screens) */}
-          <button
-            type="button"
-            onClick={handleScrollLeft}
-            className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs border border-neutral-200 text-neutral-700 hover:text-[#ff4600] hover:border-[#ff4600] shadow-md items-center justify-center transition-all focus:outline-none"
-            aria-label="Scroll categories left"
-          >
-            <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
-          </button>
-
-          {/* Horizontal Scrolling Track of Circular Categories */}
-          <div
-            ref={scrollContainerRef}
-            className="flex items-center space-x-6 sm:space-x-8 overflow-x-auto no-scrollbar scroll-smooth py-2 px-1"
-          >
-            {categories.map((cat) => (
-              <Link
-                key={cat.id}
-                href={`/products?category=${cat.slug}`}
-                className="group flex flex-col items-center shrink-0 w-24 sm:w-28 text-center transition-transform hover:-translate-y-0.5"
-              >
-                {/* Circular / Rounded Image ("ছোট গোলার মতো ইমেজ") */}
-                <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden bg-neutral-100 border-2 border-neutral-100 shadow-xs group-hover:border-[#ff4600] group-hover:shadow-md transition-all duration-300">
-                  <Image
-                    src={cat.imageUrl}
-                    alt={cat.name}
-                    fill
-                    sizes="96px"
-                    className="object-cover group-hover:scale-110 transition-transform duration-300"
-                  />
-                </div>
-
-                {/* Category Name Underneath */}
-                <span className="mt-2.5 text-xs sm:text-sm font-semibold text-neutral-800 group-hover:text-[#ff4600] transition-colors capitalize truncate max-w-full px-1">
-                  {cat.name}
-                </span>
-              </Link>
-            ))}
-          </div>
-
-          {/* Right Arrow Button (Visible on desktop/larger screens) */}
-          <button
-            type="button"
-            onClick={handleScrollRight}
-            className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 backdrop-blur-xs border border-neutral-200 text-neutral-700 hover:text-[#ff4600] hover:border-[#ff4600] shadow-md items-center justify-center transition-all focus:outline-none"
-            aria-label="Scroll categories right"
-          >
-            <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
+        {/* Interactive Carousel */}
+        <CuratedArchivesCarousel categories={categories} />
       </div>
     </section>
   );
-};
+}

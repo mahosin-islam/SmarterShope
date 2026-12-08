@@ -1,10 +1,8 @@
-'use client';
-
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
+import { cacheLife, cacheTag } from 'next/cache';
 import { ProductCard } from '@/features/store/products/components/ProductCard';
 import { storeService } from '@/features/store/services/store.service';
-import type { StoreProduct } from '@/types/store';
 
 export const BestSellersSkeleton: React.FC = () => (
   <div className="py-6 sm:py-8 bg-white max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 animate-pulse">
@@ -17,29 +15,15 @@ export const BestSellersSkeleton: React.FC = () => (
   </div>
 );
 
-export const BestSellers: React.FC = () => {
-  const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [loading, setLoading] = useState(true);
+async function getCachedBestSellers() {
+  'use cache';
+  cacheLife({ stale: 300, revalidate: 30, expire: 3600 });
+  cacheTag('storefront', 'products');
+  return storeService.getBestSellerProducts();
+}
 
-  useEffect(() => {
-    async function loadBestSellers() {
-      try {
-        setLoading(true);
-        // Fetch strictly products marked as isBestSeller in admin (no limit cut-off)
-        const bestSellers = await storeService.getBestSellerProducts();
-        setProducts(bestSellers || []);
-      } catch {
-        setProducts([]);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadBestSellers();
-  }, []);
-
-  if (loading) {
-    return <BestSellersSkeleton />;
-  }
+export async function BestSellers() {
+  const products = await getCachedBestSellers();
 
   if (!products || products.length === 0) {
     return null;
@@ -48,7 +32,7 @@ export const BestSellers: React.FC = () => {
   return (
     <section className="py-6 sm:py-8 bg-white" aria-label="Best Sellers">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header (Simple heading + Clean View All without product count) */}
+        {/* Section Header */}
         <div className="flex items-center justify-between mb-5 sm:mb-6">
           <h2 className="font-editorial text-2xl sm:text-3xl text-neutral-900 font-semibold tracking-tight">
             Best Sellers
@@ -62,7 +46,7 @@ export const BestSellers: React.FC = () => {
           </Link>
         </div>
 
-        {/* 3-Column Grid on Desktop (to display prominently) */}
+        {/* 3-Column Grid on Desktop */}
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-6">
           {products.map((product) => (
             <ProductCard key={product.id} product={product} />
@@ -71,4 +55,4 @@ export const BestSellers: React.FC = () => {
       </div>
     </section>
   );
-};
+}

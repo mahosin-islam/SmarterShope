@@ -1,10 +1,8 @@
-'use client';
-
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
+import { cacheLife, cacheTag } from 'next/cache';
 import { ProductCard } from '@/features/store/products/components/ProductCard';
 import { storeService } from '@/features/store/services/store.service';
-import type { StoreProduct } from '@/types/store';
 
 export const ForYouProductsSkeleton: React.FC = () => (
   <div className="py-6 sm:py-8 bg-white max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 animate-pulse">
@@ -17,34 +15,20 @@ export const ForYouProductsSkeleton: React.FC = () => (
   </div>
 );
 
-export const ForYouProducts: React.FC = () => {
-  const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function loadForYou() {
-      try {
-        setLoading(true);
-        // Fetch new arrivals or latest active products
-        const arrivals = await storeService.getNewArrivals();
-        if (arrivals && arrivals.length > 0) {
-          setProducts(arrivals);
-        } else {
-          const res = await storeService.getProducts({ limit: 12 });
-          setProducts(res.products || []);
-        }
-      } catch {
-        // Fallback
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadForYou();
-  }, []);
-
-  if (loading) {
-    return <ForYouProductsSkeleton />;
+async function getCachedForYouProducts() {
+  'use cache';
+  cacheLife({ stale: 300, revalidate: 30, expire: 3600 });
+  cacheTag('storefront', 'products');
+  const arrivals = await storeService.getNewArrivals();
+  if (arrivals && arrivals.length > 0) {
+    return arrivals;
   }
+  const res = await storeService.getProducts({ limit: 12 });
+  return res.products || [];
+}
+
+export async function ForYouProducts() {
+  const products = await getCachedForYouProducts();
 
   if (!products || products.length === 0) {
     return null;
@@ -53,7 +37,7 @@ export const ForYouProducts: React.FC = () => {
   return (
     <section className="py-6 sm:py-8 bg-white" aria-label="Recommended For You">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header (Clean heading + View All Products without numbers) */}
+        {/* Section Header */}
         <div className="flex items-center justify-between mb-5 sm:mb-6">
           <h2 className="font-editorial text-2xl sm:text-3xl text-neutral-900 font-semibold tracking-tight">
             For You
@@ -76,4 +60,4 @@ export const ForYouProducts: React.FC = () => {
       </div>
     </section>
   );
-};
+}
