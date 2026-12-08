@@ -2,12 +2,14 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormProvider, useForm, useWatch, type Path } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2, PackagePlus, X } from 'lucide-react';
 import { addProductSchema, createEmptyProductValues, type AddProductFormValues } from '../schema';
 import type { ApiFieldError, CategoryOption, StoreSettings } from '../types';
 import { adminProductService, AdminProductApiError } from '../services/admin-products.service';
+import { adminQueryKeys } from '@/lib/queryKeys';
 import { buildCreateProductPayload } from '../utils/payload';
 import { slugify } from '../utils/product';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
@@ -50,18 +52,11 @@ function errorMessage(error: unknown): string {
 
 export function AddProductForm({ productId }: { productId?: string } = {}) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
-  const [options, setOptions] = useState<OptionLoadState>({
-    categories: [],
-    currency: 'BDT',
-    currencySymbol: '৳',
-    loading: true,
-    error: null,
-  });
   const [uploadState, setUploadState] = useState({ active: 0, failed: 0 });
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [productLoading, setProductLoading] = useState(Boolean(productId));
 
   const methods = useForm<AddProductFormValues>({
     resolver: zodResolver(addProductSchema),
@@ -83,122 +78,135 @@ export function AddProductForm({ productId }: { productId?: string } = {}) {
 
   useUnsavedChanges(isDirty || uploadState.active > 0 || uploadState.failed > 0);
 
-  // Pre-load product data when in edit mode
+  // Cached product details when in edit mode
+  const {
+    data: editProductData,
+    isPending: isEditProductPending,
+    error: editProductError,
+  } = useQuery({
+    queryKey: adminQueryKeys.productDetail(productId ?? ''),
+    queryFn: () => adminProductService.getProduct(productId!),
+    enabled: Boolean(productId),
+  });
+
+  const productLoading = Boolean(productId) && isEditProductPending;
+
   useEffect(() => {
-    if (!productId) return;
-    setProductLoading(true);
-    adminProductService
-      .getProduct(productId)
-      .then((p) => {
-        reset({
-          title: p.title || '',
-          slug: p.slug || '',
-          sku: p.sku || '',
-          barcode: p.barcode || '',
-          shortDescription: p.shortDescription || '',
-          description: p.description || '',
-          categoryId: p.categoryId || p.category?.id || '',
-          basePrice: Number(p.basePrice) || 0,
-          comparePrice: p.comparePrice ? Number(p.comparePrice) : undefined,
-          costPrice: p.costPrice ? Number(p.costPrice) : undefined,
-          stock: p.stock || 0,
-          lowStockThreshold: p.lowStockThreshold || 5,
-          hasVariants: p.hasVariants || (Array.isArray(p.variants) && p.variants.length > 0) || false,
-          isFeatured: p.isFeatured || false,
-          isBestSeller: p.isBestSeller || false,
-          isActive: p.isActive ?? true,
-          images: (p.images || []).map((img: { url: string; altText?: string; isThumbnail?: boolean }) => ({
-            url: img.url,
-            altText: img.altText || '',
-            isThumbnail: img.isThumbnail || false,
-          })),
-          variants: (p.variants || []).map((v: {
-            id?: string;
-            title?: string;
-            sku?: string;
-            barcode?: string;
-            price?: number;
-            comparePrice?: number;
-            costPrice?: number;
-            stock?: number;
-            lowStockThreshold?: number;
-            attributes?: Record<string, string>;
-            isActive?: boolean;
-          }) => ({
-            id: v.id,
-            title: v.title || '',
-            sku: v.sku || '',
-            barcode: v.barcode || '',
-            price: Number(v.price) || 0,
-            comparePrice: v.comparePrice ? Number(v.comparePrice) : undefined,
-            costPrice: v.costPrice ? Number(v.costPrice) : undefined,
-            stock: v.stock || 0,
-            lowStockThreshold: v.lowStockThreshold || 5,
-            attributes: v.attributes || {},
-            isActive: v.isActive ?? true,
-          })),
-          seo: {
-            title: p.metadata?.seo?.title || '',
-            description: p.metadata?.seo?.description || '',
-            keywords: Array.isArray(p.metadata?.seo?.keywords)
-              ? p.metadata.seo.keywords.join(', ')
-              : '',
-            canonicalUrl: p.metadata?.seo?.canonicalUrl || '',
-          },
-        });
-      })
-      .catch((err) => {
-        console.error('Failed to load product details:', err);
-        setToast({ type: 'error', message: 'Failed to load product details for editing.' });
-      })
-      .finally(() => {
-        setProductLoading(false);
-      });
-  }, [productId, reset]);
+    if (!editProductData) return;
+    const p = editProductData;
+    reset({
+      title: p.title || '',
+      slug: p.slug || '',
+      sku: p.sku || '',
+      barcode: p.barcode || '',
+      shortDescription: p.shortDescription || '',
+      description: p.description || '',
+      categoryId: p.categoryId || p.category?.id || '',
+      basePrice: Number(p.basePrice) || 0,
+      comparePrice: p.comparePrice ? Number(p.comparePrice) : undefined,
+      costPrice: p.costPrice ? Number(p.costPrice) : undefined,
+      stock: p.stock || 0,
+      lowStockThreshold: p.lowStockThreshold || 5,
+      hasVariants: p.hasVariants || (Array.isArray(p.variants) && p.variants.length > 0) || false,
+      isFeatured: p.isFeatured || false,
+      isBestSeller: p.isBestSeller || false,
+      isActive: p.isActive ?? true,
+      images: (p.images || []).map((img: { url: string; altText?: string; isThumbnail?: boolean }) => ({
+        url: img.url,
+        altText: img.altText || '',
+        isThumbnail: img.isThumbnail || false,
+      })),
+      variants: (p.variants || []).map((v: {
+        id?: string;
+        title?: string;
+        sku?: string;
+        barcode?: string;
+        price?: number;
+        comparePrice?: number;
+        costPrice?: number;
+        stock?: number;
+        lowStockThreshold?: number;
+        attributes?: Record<string, string>;
+        isActive?: boolean;
+      }) => ({
+        id: v.id,
+        title: v.title || '',
+        sku: v.sku || '',
+        barcode: v.barcode || '',
+        price: Number(v.price) || 0,
+        comparePrice: v.comparePrice ? Number(v.comparePrice) : undefined,
+        costPrice: v.costPrice ? Number(v.costPrice) : undefined,
+        stock: v.stock || 0,
+        lowStockThreshold: v.lowStockThreshold || 5,
+        attributes: v.attributes || {},
+        isActive: v.isActive ?? true,
+      })),
+      seo: {
+        title: p.metadata?.seo?.title || '',
+        description: p.metadata?.seo?.description || '',
+        keywords: Array.isArray(p.metadata?.seo?.keywords)
+          ? p.metadata.seo.keywords.join(', ')
+          : '',
+        canonicalUrl: p.metadata?.seo?.canonicalUrl || '',
+      },
+    });
+  }, [editProductData, reset]);
 
-  const loadOptions = useCallback(async () => {
-    const [categoriesResult, settingsResult] = await Promise.allSettled([
-      adminProductService.listCategories(),
-      adminProductService.getPublicSettings(),
-    ]);
+  const activeToast =
+    toast ??
+    (editProductError
+      ? { type: 'error' as const, message: 'Failed to load product details for editing.' }
+      : null);
 
-    const settings: StoreSettings =
-      settingsResult.status === 'fulfilled' ? settingsResult.value : {};
-    const currency =
-      typeof settings['store.currency'] === 'string' && settings['store.currency'].trim()
-        ? settings['store.currency'].trim()
-        : 'BDT';
-    const currencySymbol =
-      typeof settings['store.currency_symbol'] === 'string' && settings['store.currency_symbol'].trim()
-        ? settings['store.currency_symbol'].trim()
-        : fallbackCurrencySymbol(currency);
+  // Cached form options (categories & currency settings)
+  const {
+    data: optionsData,
+    isPending: isOptionsPending,
+    refetch: refetchOptions,
+  } = useQuery({
+    queryKey: adminQueryKeys.productFormOptions(),
+    queryFn: async () => {
+      const [categoriesResult, settingsResult] = await Promise.allSettled([
+        adminProductService.listCategories(),
+        adminProductService.getPublicSettings(),
+      ]);
 
-    const failures: string[] = [];
-    if (categoriesResult.status === 'rejected') {
-      failures.push(`categories: ${errorMessage(categoriesResult.reason)}`);
-    }
+      const settings: StoreSettings =
+        settingsResult.status === 'fulfilled' ? settingsResult.value : {};
+      const currency =
+        typeof settings['store.currency'] === 'string' && settings['store.currency'].trim()
+          ? settings['store.currency'].trim()
+          : 'BDT';
+      const currencySymbol =
+        typeof settings['store.currency_symbol'] === 'string' && settings['store.currency_symbol'].trim()
+          ? settings['store.currency_symbol'].trim()
+          : fallbackCurrencySymbol(currency);
 
-    setOptions((current) => ({
-      categories:
-        categoriesResult.status === 'fulfilled' ? categoriesResult.value : current.categories,
-      currency,
-      currencySymbol,
-      loading: false,
-      error: failures.length > 0 ? `Could not load ${failures.join('; ')}.` : null,
-    }));
-  }, []);
+      const failures: string[] = [];
+      if (categoriesResult.status === 'rejected') {
+        failures.push(`categories: ${errorMessage(categoriesResult.reason)}`);
+      }
+
+      return {
+        categories: categoriesResult.status === 'fulfilled' ? categoriesResult.value : ([] as CategoryOption[]),
+        currency,
+        currencySymbol,
+        error: failures.length > 0 ? `Could not load ${failures.join('; ')}.` : null,
+      };
+    },
+  });
+
+  const options: OptionLoadState = {
+    categories: optionsData?.categories ?? [],
+    currency: optionsData?.currency ?? 'BDT',
+    currencySymbol: optionsData?.currencySymbol ?? '৳',
+    loading: isOptionsPending,
+    error: optionsData?.error ?? null,
+  };
 
   const refreshOptions = useCallback(() => {
-    setOptions((current) => ({ ...current, loading: true, error: null }));
-    void loadOptions();
-  }, [loadOptions]);
-
-  useEffect(() => {
-    const run = async () => {
-      await loadOptions();
-    };
-    void run();
-  }, [loadOptions]);
+    void refetchOptions();
+  }, [refetchOptions]);
 
   useEffect(() => {
     if (!toast) return;
@@ -271,6 +279,9 @@ export function AddProductForm({ productId }: { productId?: string } = {}) {
         } else {
           resultProduct = await adminProductService.createProduct(payload);
         }
+        void queryClient.invalidateQueries({ queryKey: adminQueryKeys.products() });
+        void queryClient.invalidateQueries({ queryKey: adminQueryKeys.dashboard() });
+        void queryClient.invalidateQueries({ queryKey: adminQueryKeys.inventory() });
         setPreviewOpen(false);
         setToast({
           type: 'success',
@@ -328,6 +339,7 @@ export function AddProductForm({ productId }: { productId?: string } = {}) {
       applyServerErrors,
       clearErrors,
       productId,
+      queryClient,
       reset,
       router,
       scrollToError,
@@ -411,24 +423,26 @@ export function AddProductForm({ productId }: { productId?: string } = {}) {
           </div>
         </div>
 
-        {toast && (
+        {activeToast && (
           <div
             className={`mb-5 flex items-start justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs ${
-              toast.type === 'success'
+              activeToast.type === 'success'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 : 'border-red-200 bg-red-50 text-red-700'
             }`}
             role="status"
           >
-            <p className="font-medium">{toast.message}</p>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="mt-0.5 flex-shrink-0"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <p className="font-medium">{activeToast.message}</p>
+            {toast && (
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label="Dismiss notification"
+                className="mt-0.5 flex-shrink-0"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         )}
 

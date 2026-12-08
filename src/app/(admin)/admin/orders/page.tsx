@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ShoppingBag, Search, ChevronLeft, ChevronRight, RefreshCw,
   Eye, Truck, CheckCircle, XCircle, Package, Clock,
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { getAccessToken } from '@/features/auth/services/auth.service';
+import { adminQueryKeys } from '@/lib/queryKeys';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -327,7 +329,7 @@ interface OrderDetailData {
   taxAmount: number;
   totalAmount: number;
   currency: string;
-  shippingAddress: any;
+  shippingAddress: Record<string, string | undefined> | null;
   shippingMethod: string | null;
   trackingNumber: string | null;
   createdAt: string;
@@ -336,23 +338,23 @@ interface OrderDetailData {
 }
 
 function InvoiceModal({ orderId, onClose }: InvoiceModalProps) {
-  const [data, setData] = useState<OrderDetailData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const {
+    data = null,
+    isPending: loading,
+    error: queryError,
+  } = useQuery({
+    queryKey: adminQueryKeys.orderDetail(orderId),
+    queryFn: async () => {
+      const res = await apiFetch(`/admin/orders/${orderId}`);
+      return res.data as OrderDetailData;
+    },
+  });
 
-  useEffect(() => {
-    setLoading(true);
-    apiFetch(`/admin/orders/${orderId}`)
-      .then((res) => {
-        setData(res.data);
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load order invoice details');
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [orderId]);
+  const error = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : 'Failed to load order invoice details'
+    : '';
 
   const handlePrint = () => {
     window.print();
@@ -589,10 +591,7 @@ const STATUS_FILTERS: { label: string; value: string }[] = [
 ];
 
 export default function OrdersAdminPage() {
-  const [orders, setOrders] = useState<AdminOrder[]>([]);
-  const [meta, setMeta] = useState<Meta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -611,24 +610,40 @@ export default function OrdersAdminPage() {
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [search]);
 
-  const fetchOrders = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
+  const queryParams = { page, status: statusFilter, search: debouncedSearch };
+
+  const {
+    data: ordersResult,
+    isPending: loading,
+    error: queryError,
+  } = useQuery({
+    queryKey: adminQueryKeys.ordersList(queryParams),
+    queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), limit: '20' });
       if (statusFilter) params.set('status', statusFilter);
       if (debouncedSearch) params.set('search', debouncedSearch);
       const json = await apiFetch(`/admin/orders?${params}`);
-      setOrders(json.data ?? []);
-      if (json.meta) setMeta(json.meta);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load orders');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, statusFilter, debouncedSearch]);
+      return {
+        orders: (json.data ?? []) as AdminOrder[],
+        meta: (json.meta ?? { page: 1, limit: 20, total: 0, totalPages: 1 }) as Meta,
+      };
+    },
+    placeholderData: keepPreviousData,
+  });
 
-  useEffect(() => { fetchOrders(); }, [fetchOrders]);
+  const orders = ordersResult?.orders ?? [];
+  const meta = ordersResult?.meta ?? { page: 1, limit: 20, total: 0, totalPages: 1 };
+  const error = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : 'Failed to load orders'
+    : '';
+
+  const fetchOrders = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.orders() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.dashboard() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.inventory() });
+  }, [queryClient]);
 
   function handleDone() {
     setModalOrder(null);

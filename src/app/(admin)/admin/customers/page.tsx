@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Users, Search, ChevronLeft, ChevronRight, RefreshCw,
   Eye, ShoppingBag, Star, Shield, ShieldOff,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { getAccessToken } from '@/features/auth/services/auth.service';
+import { adminQueryKeys } from '@/lib/queryKeys';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -107,18 +109,22 @@ function CustomerDrawer({
   onClose: () => void;
   onStatusChange: () => void;
 }) {
-  const [data, setData] = useState<CustomerDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
   const [toggling, setToggling] = useState(false);
 
-  useEffect(() => {
-    setLoading(true);
-    apiFetch(`/admin/customers/${customerId}`)
-      .then((json) => setData(json.data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [customerId]);
+  const {
+    data = null,
+    isPending: loading,
+    error: queryError,
+  } = useQuery({
+    queryKey: adminQueryKeys.customerDetail(customerId),
+    queryFn: async () => {
+      const json = await apiFetch(`/admin/customers/${customerId}`);
+      return json.data as CustomerDetail;
+    },
+  });
+
+  const error = queryError instanceof Error ? queryError.message : queryError ? 'Failed to load customer' : '';
 
   async function toggleActive() {
     if (!data) return;
@@ -128,6 +134,7 @@ function CustomerDrawer({
         method: 'PATCH',
         body: JSON.stringify({ isActive: !data.customer.isActive }),
       });
+      void queryClient.invalidateQueries({ queryKey: adminQueryKeys.customerDetail(customerId) });
       onStatusChange();
       onClose();
     } catch (err) {
@@ -299,10 +306,7 @@ function CustomerDrawer({
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
 export default function CustomersAdminPage() {
-  const [customers, setCustomers] = useState<AdminCustomer[]>([]);
-  const [meta, setMeta] = useState<Meta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'true' | 'false'>('all');
@@ -317,23 +321,38 @@ export default function CustomersAdminPage() {
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [search]);
 
-  const fetchCustomers = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
+  const customerParams = { page, isActive: activeFilter, search: debouncedSearch };
+
+  const {
+    data: customersResult,
+    isPending: loading,
+    error: queryError,
+  } = useQuery({
+    queryKey: adminQueryKeys.customersList(customerParams),
+    queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), limit: '20', isActive: activeFilter });
       if (debouncedSearch) params.set('search', debouncedSearch);
       const json = await apiFetch(`/admin/customers?${params}`);
-      setCustomers(json.data ?? []);
-      if (json.meta) setMeta(json.meta);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load customers');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, activeFilter, debouncedSearch]);
+      return {
+        customers: (json.data ?? []) as AdminCustomer[],
+        meta: (json.meta ?? { page: 1, limit: 20, total: 0, totalPages: 1 }) as Meta,
+      };
+    },
+    placeholderData: keepPreviousData,
+  });
 
-  useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
+  const customers = customersResult?.customers ?? [];
+  const meta = customersResult?.meta ?? { page: 1, limit: 20, total: 0, totalPages: 1 };
+  const error = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : 'Failed to load customers'
+    : '';
+
+  const fetchCustomers = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.customers() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.dashboard() });
+  }, [queryClient]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">

@@ -1,17 +1,17 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { productListService } from '@/features/admin/products/services/product-list.service';
 import type {
-  ProductListItem,
-  ProductListResponse,
   ProductStats as ProductStatsType,
   ProductStatusFilter,
   ProductSortBy,
   ProductSortOrder,
   ProductView,
 } from '@/features/admin/products/types/product-list.types';
+import { adminQueryKeys } from '@/lib/queryKeys';
 import { ProductHeader } from './ProductHeader';
 import { ProductStats } from './ProductStats';
 import { ProductToolbar } from './ProductToolbar';
@@ -25,16 +25,7 @@ import { getAccessToken } from '@/features/auth/services/auth.service';
 
 export function ProductCatalog() {
   const router = useRouter();
-  const [products, setProducts] = useState<ProductListItem[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [stats, setStats] = useState<ProductStatsType>({
-    total: 0,
-    active: 0,
-    lowStock: 0,
-    outOfStock: 0,
-    archived: 0,
-  });
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -43,7 +34,7 @@ export function ProductCatalog() {
   const [limit, setLimit] = useState(20);
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [brandId, setBrandId] = useState('');
+  const [brandId] = useState('');
   const [status, setStatus] = useState<ProductStatusFilter>('all');
   const [sortBy, setSortBy] = useState<ProductSortBy>('createdAt');
   const [sortOrder, setSortOrder] = useState<ProductSortOrder>('desc');
@@ -56,91 +47,57 @@ export function ProductCatalog() {
   const hasActiveFilters =
     categoryId !== '' || brandId !== '' || status !== 'all' || search !== '';
 
-  const refreshData = () => {
-    productListService
-      .listProducts({
-        page,
-        limit,
-        search: search || undefined,
-        categoryId: categoryId || undefined,
-        brandId: brandId || undefined,
-        status,
-        sortBy,
-        sortOrder,
-      })
-      .then((data: ProductListResponse) => {
-        setProducts(data.products);
-        setPage(data.meta.page);
-        setLimit(data.meta.limit);
-        setTotalCount(data.meta.total);
-      })
-      .catch(() => {
-        setError('Failed to load products. Please try again.');
-      });
-
-    productListService
-      .getProductStats({
-        categoryId: categoryId || undefined,
-        brandId: brandId || undefined,
-        search: search || undefined,
-      })
-      .then((data: ProductStatsType) => {
-        setStats(data);
-      })
-      .catch(() => {
-        // Stats failure is non-fatal; keep defaults
-      });
+  const listParams = {
+    page,
+    limit,
+    search: search || undefined,
+    categoryId: categoryId || undefined,
+    brandId: brandId || undefined,
+    status,
+    sortBy,
+    sortOrder,
   };
 
-  useEffect(() => {
-    let isMounted = true;
+  const statsParams = {
+    categoryId: categoryId || undefined,
+    brandId: brandId || undefined,
+    search: search || undefined,
+  };
 
-    productListService
-      .listProducts({
-        page,
-        limit,
-        search: search || undefined,
-        categoryId: categoryId || undefined,
-        brandId: brandId || undefined,
-        status,
-        sortBy,
-        sortOrder,
-      })
-      .then((data: ProductListResponse) => {
-        if (isMounted) {
-          setProducts(data.products);
-          setPage(data.meta.page);
-          setLimit(data.meta.limit);
-          setTotalCount(data.meta.total);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setError('Failed to load products. Please try again.');
-          setLoading(false);
-        }
-      });
+  const {
+    data: listData,
+    isPending: isListPending,
+    error: listError,
+  } = useQuery({
+    queryKey: adminQueryKeys.productsList(listParams),
+    queryFn: () => productListService.listProducts(listParams),
+    placeholderData: keepPreviousData,
+  });
 
-    productListService
-      .getProductStats({
-        categoryId: categoryId || undefined,
-        brandId: brandId || undefined,
-        search: search || undefined,
-      })
-      .then((data: ProductStatsType) => {
-        if (isMounted) {
-          setStats(data);
-        }
-      })
-      .catch(() => {
-        // Stats failure is non-fatal; keep defaults
-      });
+  const { data: statsData } = useQuery({
+    queryKey: adminQueryKeys.productsStats(statsParams),
+    queryFn: () => productListService.getProductStats(statsParams),
+    placeholderData: keepPreviousData,
+  });
 
-    return () => {
-      isMounted = false;
-    };
-  }, [page, limit, search, categoryId, brandId, status, sortBy, sortOrder]);
+  const products = listData?.products ?? [];
+  const totalCount = listData?.meta?.total ?? 0;
+  const stats: ProductStatsType = statsData ?? {
+    total: 0,
+    active: 0,
+    lowStock: 0,
+    outOfStock: 0,
+    archived: 0,
+  };
+  const loading = isListPending;
+  const displayError =
+    error ?? (listError ? 'Failed to load products. Please try again.' : null);
+
+  const refreshData = () => {
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.products() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.dashboard() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.inventory() });
+  };
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
@@ -406,10 +363,10 @@ export function ProductCatalog() {
         </div>
       )}
 
-      {error && (
+      {displayError && (
         <div className="px-5 py-3 rounded-lg border border-red-200 bg-red-50 text-[11px] text-red-700 flex items-center gap-2">
           <span className="text-red-700">⚠</span>
-          <p>{error}</p>
+          <p>{displayError}</p>
           <button
             type="button"
             onClick={() => setError(null)}

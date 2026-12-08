@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import {
   LayoutDashboard,
   Archive,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/contexts/authContext';
 import { adminService } from '@/features/admin/dashboard/services/admin.service';
+import { adminQueryKeys } from '@/lib/queryKeys';
 
 export function AdminSidebar() {
   const pathname = usePathname();
@@ -33,37 +35,17 @@ export function AdminSidebar() {
 
   const [catalogOpen, setCatalogOpen] = useState(true);
 
-  // Dynamic badge counts from API
-  const [counts, setCounts] = useState<{
-    activeCatalog: number;
-    pendingOrders: number;
-    lowStockItems: number;
-  }>({
-    activeCatalog: 0,
-    pendingOrders: 0,
-    lowStockItems: 0
+  // Dynamic badge counts shared via TanStack Query cache with Dashboard
+  const { data: dashboardData } = useQuery({
+    queryKey: adminQueryKeys.dashboard(),
+    queryFn: () => adminService.getDashboardStats(),
   });
 
-  useEffect(() => {
-    let isMounted = true;
-    adminService
-      .getDashboardStats()
-      .then((res) => {
-        if (isMounted && res?.kpi) {
-          setCounts({
-            activeCatalog: res.kpi.activeCatalog || 0,
-            pendingOrders: res.kpi.pendingOrders || 0,
-            lowStockItems: res.kpi.lowStockItems || 0
-          });
-        }
-      })
-      .catch(() => {
-        // Silently keep default 0 or live counts
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const counts = {
+    activeCatalog: dashboardData?.kpi?.activeCatalog ?? 0,
+    pendingOrders: dashboardData?.kpi?.pendingOrders ?? 0,
+    lowStockItems: dashboardData?.kpi?.lowStockItems ?? 0,
+  };
 
   return (
     <aside

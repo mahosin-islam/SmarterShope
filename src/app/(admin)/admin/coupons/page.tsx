@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Tag,
   Search,
@@ -15,7 +16,6 @@ import {
   Percent,
   Coins,
   Calendar,
-  AlertCircle,
   Clock,
   Sparkles,
   ChevronLeft,
@@ -31,19 +31,19 @@ import type {
 import { couponsService } from '@/features/admin/coupons/services/coupons.service';
 import { CouponFormModal } from '@/features/admin/coupons/components/CouponFormModal';
 import { CouponUsageModal } from '@/features/admin/coupons/components/CouponUsageModal';
+import { adminQueryKeys } from '@/lib/queryKeys';
+
+const DEFAULT_COUPON_META: CouponMeta = {
+  page: 1,
+  limit: 20,
+  total: 0,
+  totalPages: 1,
+  hasNextPage: false,
+  hasPrevPage: false,
+};
 
 export default function CouponsAdminPage() {
-  const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
-  const [meta, setMeta] = useState<CouponMeta>({
-    page: 1,
-    limit: 20,
-    total: 0,
-    totalPages: 1,
-    hasNextPage: false,
-    hasPrevPage: false,
-  });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
 
   // Filter states
   const [search, setSearch] = useState('');
@@ -72,29 +72,25 @@ export default function CouponsAdminPage() {
     };
   }, [search]);
 
-  // Fetch Coupons
-  const fetchCoupons = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const res = await couponsService.listCoupons({
-        page,
-        limit: 20,
-        search: debouncedSearch.trim() || undefined,
-        isActive: 'all',
-      });
-      setCoupons(res.coupons);
-      setMeta(res.meta);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load coupon campaigns.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, debouncedSearch]);
+  const couponParams = {
+    page,
+    limit: 20,
+    search: debouncedSearch.trim() || undefined,
+    isActive: 'all' as const,
+  };
 
-  useEffect(() => {
-    fetchCoupons();
-  }, [fetchCoupons]);
+  const { data: couponsData, isPending: loading } = useQuery({
+    queryKey: adminQueryKeys.couponsList(couponParams),
+    queryFn: () => couponsService.listCoupons(couponParams),
+    placeholderData: keepPreviousData,
+  });
+
+  const coupons = couponsData?.coupons ?? [];
+  const meta = couponsData?.meta ?? DEFAULT_COUPON_META;
+
+  const fetchCoupons = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: adminQueryKeys.coupons() });
+  }, [queryClient]);
 
   // Copy code action
   const handleCopyCode = (code: string) => {
@@ -106,12 +102,10 @@ export default function CouponsAdminPage() {
   // Toggle active status
   const handleToggleStatus = async (coupon: AdminCoupon) => {
     try {
-      const updated = await couponsService.toggleStatus(coupon.id, !coupon.isActive);
-      setCoupons((prev) =>
-        prev.map((c) => (c.id === coupon.id ? { ...c, isActive: updated.isActive, status: updated.status } : c))
-      );
-    } catch (err: any) {
-      alert(err?.message || 'Failed to toggle coupon status.');
+      await couponsService.toggleStatus(coupon.id, !coupon.isActive);
+      await fetchCoupons();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to toggle coupon status.');
     }
   };
 
@@ -121,8 +115,8 @@ export default function CouponsAdminPage() {
     try {
       await couponsService.deleteCoupon(coupon.id);
       await fetchCoupons();
-    } catch (err: any) {
-      alert(err?.message || 'Failed to delete coupon.');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to delete coupon.');
     }
   };
 

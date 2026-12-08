@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useQuery } from '@tanstack/react-query';
 import {
   ShoppingBag,
   Package,
@@ -24,55 +25,34 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/contexts/authContext';
-import { adminService, type DashboardStats } from '@/features/admin/dashboard/services/admin.service';
+import { adminService } from '@/features/admin/dashboard/services/admin.service';
+import { adminQueryKeys } from '@/lib/queryKeys';
 
 export default function AdminDashboardPage() {
   const { user } = useAuth();
-  const [data, setData] = useState<DashboardStats | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
   const [activeInterval, setActiveInterval] = useState<'weekly' | 'monthly' | 'yearly'>('monthly');
 
-  const fetchStats = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const stats = await adminService.getDashboardStats();
-      setData(stats);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to connect to admin dashboard API';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const {
+    data = null,
+    isPending,
+    isFetching,
+    error: queryError,
+    refetch,
+  } = useQuery({
+    queryKey: adminQueryKeys.dashboard(),
+    queryFn: () => adminService.getDashboardStats(),
+  });
 
-  useEffect(() => {
-    let isMounted = true;
-    adminService
-      .getDashboardStats()
-      .then((stats) => {
-        if (isMounted) {
-          setData(stats);
-          setError(null);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
-          const msg = err instanceof Error ? err.message : 'Failed to connect to admin dashboard API';
-          setError(msg);
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setLoading(false);
-        }
-      });
+  const loading = isPending || isFetching;
+  const error = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : 'Failed to connect to admin dashboard API'
+    : null;
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const fetchStats = React.useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
   const adminName = useMemo(() => {
     if (user?.firstName) return user.firstName;

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Star,
   Search,
@@ -26,25 +27,21 @@ import {
 import { adminReviewsService } from '@/features/admin/reviews/services/reviews.service';
 import type {
   AdminReview,
-  AdminReviewStats,
   AdminReviewMeta,
 } from '@/features/admin/reviews/types/review.types';
+import { adminQueryKeys } from '@/lib/queryKeys';
+
+const DEFAULT_REVIEW_META: AdminReviewMeta = {
+  page: 1,
+  limit: 15,
+  total: 0,
+  totalPages: 1,
+  hasNextPage: false,
+  hasPrevPage: false,
+};
 
 export default function ReviewsAdminPage() {
-  const [reviews, setReviews] = useState<AdminReview[]>([]);
-  const [stats, setStats] = useState<AdminReviewStats | null>(null);
-  const [meta, setMeta] = useState<AdminReviewMeta>({
-    page: 1,
-    limit: 15,
-    total: 0,
-    totalPages: 1,
-    hasNextPage: false,
-    hasPrevPage: false,
-  });
-
-  const [loading, setLoading] = useState(true);
-  const [statsLoading, setStatsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   // Filters
@@ -70,47 +67,44 @@ export default function ReviewsAdminPage() {
     };
   }, [search]);
 
-  // Load KPI Stats
+  const reviewParams = {
+    page,
+    limit: 15,
+    search: debouncedSearch.trim() || undefined,
+    status: statusFilter,
+    rating: ratingFilter,
+  };
+
+  const { data: stats = null, isPending: statsLoading } = useQuery({
+    queryKey: adminQueryKeys.reviewsStats(),
+    queryFn: () => adminReviewsService.getStats(),
+  });
+
+  const {
+    data: reviewsData,
+    isPending: loading,
+    error: queryError,
+  } = useQuery({
+    queryKey: adminQueryKeys.reviewsList(reviewParams),
+    queryFn: () => adminReviewsService.listReviews(reviewParams),
+    placeholderData: keepPreviousData,
+  });
+
+  const reviews = reviewsData?.reviews ?? [];
+  const meta = reviewsData?.meta ?? DEFAULT_REVIEW_META;
+  const error = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : 'Failed to load reviews.'
+    : null;
+
   const loadStats = useCallback(async () => {
-    try {
-      setStatsLoading(true);
-      const data = await adminReviewsService.getStats();
-      setStats(data);
-    } catch {
-      // Continue gracefully
-    } finally {
-      setStatsLoading(false);
-    }
-  }, []);
+    await queryClient.invalidateQueries({ queryKey: adminQueryKeys.reviewsStats() });
+  }, [queryClient]);
 
-  // Load Reviews List
   const loadReviews = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await adminReviewsService.listReviews({
-        page,
-        limit: 15,
-        search: debouncedSearch.trim() || undefined,
-        status: statusFilter,
-        rating: ratingFilter,
-      });
-      setReviews(res.reviews);
-      setMeta(res.meta);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load reviews.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, debouncedSearch, statusFilter, ratingFilter]);
-
-  useEffect(() => {
-    loadStats();
-  }, [loadStats]);
-
-  useEffect(() => {
-    loadReviews();
-  }, [loadReviews]);
+    await queryClient.invalidateQueries({ queryKey: adminQueryKeys.reviews() });
+  }, [queryClient]);
 
   // Handle Toggle Approval
   const handleToggleApproval = async (review: AdminReview) => {
@@ -118,8 +112,8 @@ export default function ReviewsAdminPage() {
       setActionLoadingId(review.id);
       await adminReviewsService.toggleApproval(review.id, !review.isApproved);
       await Promise.all([loadReviews(), loadStats()]);
-    } catch (err: any) {
-      alert(err?.message || 'Failed to update review status');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to update review status');
     } finally {
       setActionLoadingId(null);
     }
@@ -133,8 +127,8 @@ export default function ReviewsAdminPage() {
       await adminReviewsService.deleteReview(id);
       if (previewReview?.id === id) setPreviewReview(null);
       await Promise.all([loadReviews(), loadStats()]);
-    } catch (err: any) {
-      alert(err?.message || 'Failed to delete review');
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to delete review');
     } finally {
       setActionLoadingId(null);
     }

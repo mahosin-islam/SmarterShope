@@ -1,15 +1,16 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { categoryService } from '@/features/admin/categories/services/categories.service';
 import type { AdminCategory } from '@/features/admin/categories/types/category.types';
 import { CategoryForm } from '@/features/admin/categories/components/CategoryForm';
 import { CategoryList } from '@/features/admin/categories/components/CategoryList';
+import { adminQueryKeys } from '@/lib/queryKeys';
 
 export default function CategoriesAdminPage() {
-  const [categories, setCategories] = useState<AdminCategory[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -17,41 +18,28 @@ export default function CategoriesAdminPage() {
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
   const [formCategoryId, setFormCategoryId] = useState<string | undefined>(undefined);
 
-  const refreshCategories = () => {
-    categoryService
-      .listCategories()
-      .then((data) => {
-        setCategories(data);
-        setLoading(false);
-      })
-      .catch((err: unknown) => {
-        const apiError = err as { message?: string };
-        setError(apiError?.message || 'Failed to load categories. Please try again.');
-        setLoading(false);
-      });
-  };
+  const {
+    data: categories = [],
+    isPending: loading,
+    error: queryError,
+  } = useQuery({
+    queryKey: adminQueryKeys.categories(),
+    queryFn: () => categoryService.listCategories(),
+  });
 
-  useEffect(() => {
-    let isMounted = true;
-    categoryService
-      .listCategories()
-      .then((data) => {
-        if (isMounted) {
-          setCategories(data);
-          setLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
-          const apiError = err as { message?: string };
-          setError(apiError?.message || 'Failed to load categories. Please try again.');
-          setLoading(false);
-        }
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const displayError =
+    error ??
+    (queryError
+      ? queryError instanceof Error
+        ? queryError.message
+        : 'Failed to load categories. Please try again.'
+      : null);
+
+  const refreshCategories = () => {
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.categories() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.productFormOptions() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.dashboard() });
+  };
 
   const handleCreate = () => {
     setFormMode('create');
@@ -128,10 +116,10 @@ export default function CategoriesAdminPage() {
         </div>
       )}
 
-      {error && (
+      {displayError && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[11px] text-red-700 flex items-center gap-2">
           <span className="text-red-700">⚠</span>
-          <p>{error}</p>
+          <p>{displayError}</p>
         </div>
       )}
 

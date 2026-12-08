@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Filter, X } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { adminProductService } from '@/features/admin/products/services/admin-products.service';
-import type { CategoryOption } from '../types/product-list.types';
+import { adminQueryKeys } from '@/lib/queryKeys';
 
 interface ProductFiltersProps {
   filters: {
@@ -26,26 +27,10 @@ export function ProductFilters({
   onReset,
   loading,
 }: ProductFiltersProps) {
-  const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [optionsLoading, setOptionsLoading] = useState(true);
-
-  useEffect(() => {
-    let isMounted = true;
-    adminProductService
-      .listCategories()
-      .then((cats) => {
-        if (!isMounted) return;
-        setCategories(cats);
-        setOptionsLoading(false);
-      })
-      .catch(() => {
-        if (!isMounted) return;
-        setOptionsLoading(false);
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const { data: categories = [], isPending: optionsLoading } = useQuery({
+    queryKey: [...adminQueryKeys.categories(), 'options'] as const,
+    queryFn: () => adminProductService.listCategories(),
+  });
 
   if (optionsLoading) {
     return (

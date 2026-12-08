@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Warehouse,
   Search,
@@ -29,19 +30,19 @@ import type {
 import { inventoryService } from '@/features/admin/inventory/services/inventory.service';
 import { AdjustStockModal } from '@/features/admin/inventory/components/AdjustStockModal';
 import { InventoryLogsModal } from '@/features/admin/inventory/components/InventoryLogsModal';
+import { adminQueryKeys } from '@/lib/queryKeys';
+
+const DEFAULT_META: InventoryMeta = {
+  page: 1,
+  limit: 20,
+  total: 0,
+  totalPages: 1,
+  hasNextPage: false,
+  hasPrevPage: false,
+};
 
 export default function InventoryAdminPage() {
-  const [units, setUnits] = useState<InventoryUnit[]>([]);
-  const [meta, setMeta] = useState<InventoryMeta>({
-    page: 1,
-    limit: 20,
-    total: 0,
-    totalPages: 1,
-    hasNextPage: false,
-    hasPrevPage: false,
-  });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
 
   // Filters state
   const [search, setSearch] = useState('');
@@ -70,32 +71,33 @@ export default function InventoryAdminPage() {
     };
   }, [search]);
 
-  // Fetch Inventory Data
-  const fetchInventory = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const res = await inventoryService.listInventory({
-        page,
-        limit: 20,
-        search: debouncedSearch.trim() || undefined,
-        stockStatus,
-        status: statusFilter,
-        sortBy,
-        sortOrder,
-      });
-      setUnits(res.units);
-      setMeta(res.meta);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load stock ledger records.');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, debouncedSearch, stockStatus, statusFilter, sortBy, sortOrder]);
+  const inventoryParams = {
+    page,
+    limit: 20,
+    search: debouncedSearch.trim() || undefined,
+    stockStatus,
+    status: statusFilter,
+    sortBy,
+    sortOrder,
+  };
 
-  useEffect(() => {
-    fetchInventory();
-  }, [fetchInventory]);
+  const {
+    data: inventoryData,
+    isPending: loading,
+  } = useQuery({
+    queryKey: adminQueryKeys.inventoryList(inventoryParams),
+    queryFn: () => inventoryService.listInventory(inventoryParams),
+    placeholderData: keepPreviousData,
+  });
+
+  const units = inventoryData?.units ?? [];
+  const meta = inventoryData?.meta ?? DEFAULT_META;
+
+  const fetchInventory = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.inventory() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.dashboard() });
+    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.products() });
+  }, [queryClient]);
 
   // Derived KPI Counts from current view or units
   const totalUnitsTracked = meta.total;

@@ -3,10 +3,12 @@
 import React, { useMemo, useState } from 'react';
 import { Search, ChevronLeft, ChevronRight, Edit, Trash2, Archive, Loader2 } from 'lucide-react';
 import Image from 'next/image';
+import { useQueryClient } from '@tanstack/react-query';
 import type { AdminCategory } from '../types/category.types';
 import type { CategoryStatusFilter } from '../types/category.types';
 import { categoryService } from '../services/categories.service';
 import { Badge } from '@/features/admin/products/components/ui';
+import { adminQueryKeys } from '@/lib/queryKeys';
 
 interface CategoryListProps {
   categories: AdminCategory[];
@@ -21,6 +23,7 @@ export function CategoryList({
   onEdit,
   onDelete,
 }: CategoryListProps) {
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<CategoryStatusFilter>('all');
   const [page, setPage] = useState(1);
@@ -47,7 +50,8 @@ export function CategoryList({
     setToggling((prev) => new Set([...prev, category.id]));
     try {
       await categoryService.updateCategoryStatus(category.id, !category.isActive);
-    } catch {
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.categories() });
+    } finally {
       setToggling((prev) => {
         const next = new Set(prev);
         next.delete(category.id);
